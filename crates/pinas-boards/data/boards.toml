@@ -1,0 +1,176 @@
+# PiNAS board capability database.
+#
+# `models` are matched against /proc/device-tree/model after stripping the
+# trailing " Rev x.y" (e.g. "Raspberry Pi Zero 2 W Rev 1.0" -> "Raspberry Pi Zero 2 W").
+#
+# Support values: "yes" | "no" | "depends" (carrier board / variant / untested)
+# `verified = true` means validated on real hardware by the PiNAS project.
+
+[[board]]
+id = "pi-zero"
+name = "Raspberry Pi Zero"
+models = ["Raspberry Pi Zero"]
+arch = ["armv6"]
+ram_mb = [512]
+usb_gadget = "yes"
+wifi = "no"
+wifi_concurrent_ap = "no"
+ethernet = "no"
+nvme = "no"
+verified = false
+
+[[board]]
+id = "pi-zero-w"
+name = "Raspberry Pi Zero W"
+models = ["Raspberry Pi Zero W"]
+arch = ["armv6"]
+ram_mb = [512]
+usb_gadget = "yes"
+wifi = "yes"
+wifi_concurrent_ap = "yes"
+ethernet = "no"
+nvme = "no"
+verified = false
+
+[[board]]
+id = "pi-zero-2-w"
+name = "Raspberry Pi Zero 2 W"
+models = ["Raspberry Pi Zero 2 W"]
+arch = ["aarch64", "armv7"]
+ram_mb = [512]
+usb_gadget = "yes"
+wifi = "yes"
+wifi_concurrent_ap = "yes"
+ethernet = "no"
+nvme = "no"
+verified = true
+
+[[board]]
+id = "pi-2-b"
+name = "Raspberry Pi 2 Model B"
+models = ["Raspberry Pi 2 Model B"]
+arch = ["armv7"]
+ram_mb = [1024]
+usb_gadget = "no"
+wifi = "no"
+wifi_concurrent_ap = "no"
+ethernet = "yes"
+nvme = "no"
+verified = false
+
+[[board]]
+id = "pi-3-b"
+name = "Raspberry Pi 3 Model B / B+"
+models = ["Raspberry Pi 3 Model B", "Raspberry Pi 3 Model B Plus"]
+arch = ["aarch64", "armv7"]
+ram_mb = [1024]
+usb_gadget = "no"
+wifi = "yes"
+wifi_concurrent_ap = "yes"
+ethernet = "yes"
+nvme = "no"
+verified = false
+
+[[board]]
+id = "pi-3-a-plus"
+name = "Raspberry Pi 3 Model A+"
+models = ["Raspberry Pi 3 Model A Plus"]
+arch = ["aarch64", "armv7"]
+ram_mb = [512]
+usb_gadget = "yes"
+wifi = "yes"
+wifi_concurrent_ap = "yes"
+ethernet = "no"
+nvme = "no"
+verified = false
+
+[[board]]
+id = "pi-4-b"
+name = "Raspberry Pi 4 Model B"
+models = ["Raspberry Pi 4 Model B"]
+arch = ["aarch64", "armv7"]
+ram_mb = [1024, 2048, 4096, 8192]
+usb_gadget = "yes"
+wifi = "yes"
+wifi_concurrent_ap = "yes"
+ethernet = "yes"
+nvme = "no"
+verified = false
+
+[[board]]
+id = "pi-400"
+name = "Raspberry Pi 400"
+models = ["Raspberry Pi 400"]
+arch = ["aarch64", "armv7"]
+ram_mb = [4096]
+usb_gadget = "depends"
+wifi = "yes"
+wifi_concurrent_ap = "yes"
+ethernet = "yes"
+nvme = "no"
+verified = false
+
+[[board]]
+id = "pi-5"
+name = "Raspberry Pi 5"
+models = ["Raspberry Pi 5 Model B"]
+arch = ["aarch64"]
+ram_mb = [1024, 2048, 4096, 8192, 16384]
+usb_gadget = "yes"
+wifi = "yes"
+wifi_concurrent_ap = "yes"
+ethernet = "yes"
+nvme = "yes"
+verified = false
+
+[[board]]
+id = "pi-500"
+name = "Raspberry Pi 500"
+models = ["Raspberry Pi 500"]
+arch = ["aarch64"]
+ram_mb = [8192]
+usb_gadget = "yes"
+wifi = "yes"
+wifi_concurrent_ap = "yes"
+ethernet = "yes"
+nvme = "no"
+verified = false
+
+[[board]]
+id = "cm3"
+name = "Raspberry Pi Compute Module 3 / 3+"
+models = ["Raspberry Pi Compute Module 3", "Raspberry Pi Compute Module 3 Plus"]
+arch = ["aarch64", "armv7"]
+ram_mb = [1024]
+usb_gadget = "depends"
+wifi = "no"
+wifi_concurrent_ap = "no"
+ethernet = "depends"
+nvme = "no"
+verified = false
+
+[[board]]
+id = "cm4"
+name = "Raspberry Pi Compute Module 4"
+models = ["Raspberry Pi Compute Module 4"]
+arch = ["aarch64", "armv7"]
+ram_mb = [1024, 2048, 4096, 8192]
+usb_gadget = "depends"
+wifi = "depends"
+wifi_concurrent_ap = "depends"
+ethernet = "depends"
+nvme = "depends"
+verified = false
+
+[[board]]
+id = "cm5"
+name = "Raspberry Pi Compute Module 5"
+models = ["Raspberry Pi Compute Module 5"]
+arch = ["aarch64"]
+ram_mb = [2048, 4096, 8192, 16384]
+usb_gadget = "yes"
+wifi = "depends"
+wifi_concurrent_ap = "depends"
+ethernet = "depends"
+nvme = "depends"
+verified = false

@@ -1,0 +1,59 @@
+[recipe]
+id = "usb-gadget-ethernet"
+name = "USB Cable Access"
+version = "1.0.0"
+category = "network"
+summary = "Reach the Pi over a plain USB data cable. Windows (RNDIS) loads its built-in driver automatically; macOS/Linux use CDC-ECM."
+reboot = "required"
+connection_risk = "low"
+
+[requires]
+capabilities = ["usb_gadget"]
+network_stack = "networkmanager"
+min_debian = 12
+
+[params.rndis_address]
+type = "ipv4_cidr"
+label = "Pi address on the Windows (RNDIS) link"
+default = "10.55.0.1/24"
+
+[params.ecm_address]
+type = "ipv4_cidr"
+label = "Pi address on the macOS/Linux (ECM) link"
+default = "10.55.1.1/24"
+
+[params.share_internet]
+type = "bool"
+label = "Advertise the Pi as gateway/DNS to the computer"
+default = false
+
+[snapshot]
+paths = ["/boot/firmware/config.txt", "/etc/NetworkManager/dnsmasq-shared.d"]
+nm_connections = true
+
+[steps.check]
+script = "scripts/check.sh"
+run_as = "root"
+
+[steps.apply]
+script = "scripts/apply.sh"
+run_as = "root"
+timeout_secs = 120
+
+[steps.verify]
+script = "scripts/verify.sh"
+run_as = "root"
+
+[steps.rollback]
+script = "scripts/rollback.sh"
+run_as = "root"
+
+[[endpoints]]
+kind = "usb"
+host = "{param.rndis_address_ip}"
+priority = 10
+
+[[endpoints]]
+kind = "usb"
+host = "{param.ecm_address_ip}"
+priority = 11

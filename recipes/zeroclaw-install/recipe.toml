@@ -1,0 +1,38 @@
+[recipe]
+id = "zeroclaw-install"
+name = "ZeroClaw AI Agent"
+version = "1.0.0"
+category = "agent"
+summary = "Install the ZeroClaw agent runtime (prebuilt binary) and let it run as an always-on user service."
+reboot = "none"
+connection_risk = "none"
+
+[requires]
+capabilities = []
+arch = ["aarch64", "armv7"]
+
+[params.version]
+type = "string"
+label = "ZeroClaw version (blank = latest)"
+default = ""
+
+[snapshot]
+paths = []
+nm_connections = false
+
+[steps.check]
+script = "scripts/check.sh"
+run_as = "user"
+
+[steps.apply]
+script = "scripts/apply.sh"
+run_as = "user"
+timeout_secs = 600
+
+[steps.verify]
+script = "scripts/verify.sh"
+run_as = "user"
+
+[steps.rollback]
+script = "scripts/rollback.sh"
+run_as = "user"

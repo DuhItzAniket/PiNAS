@@ -1,0 +1,62 @@
+[recipe]
+id = "wifi-access-point"
+name = "Wi-Fi Hotspot"
+version = "1.0.0"
+category = "network"
+summary = "The Pi broadcasts its own Wi-Fi network while staying connected to your home Wi-Fi."
+reboot = "none"
+connection_risk = "high"
+
+[requires]
+capabilities = ["wifi", "wifi_concurrent_ap"]
+network_stack = "networkmanager"
+min_debian = 12
+
+[params.ssid]
+type = "string"
+label = "Hotspot name (SSID)"
+default = "{hostname}-AP"
+min_len = 1
+max_len = 32
+
+[params.password]
+type = "secret"
+label = "Hotspot password"
+min_len = 8
+max_len = 63
+
+[params.address]
+type = "ipv4_cidr"
+label = "Pi address on the hotspot"
+default = "192.168.4.1/24"
+
+[params.share_internet]
+type = "bool"
+label = "Share the Pi's internet with hotspot clients"
+default = true
+
+[snapshot]
+paths = ["/etc/netplan", "/etc/NetworkManager/system-connections", "/etc/NetworkManager/dispatcher.d"]
+nm_connections = true
+
+[steps.check]
+script = "scripts/check.sh"
+run_as = "root"
+
+[steps.apply]
+script = "scripts/apply.sh"
+run_as = "root"
+timeout_secs = 120
+
+[steps.verify]
+script = "scripts/verify.sh"
+run_as = "root"
+
+[steps.rollback]
+script = "scripts/rollback.sh"
+run_as = "root"
+
+[[endpoints]]
+kind = "ap"
+host = "{param.address_ip}"
+priority = 30
