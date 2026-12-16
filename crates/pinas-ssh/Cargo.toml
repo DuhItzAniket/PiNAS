@@ -1,0 +1,15 @@
+[package]
+name = "pinas-ssh"
+description = "PiNAS SSH transport (russh in Phase 1): exec, sudo exec, SFTP, port forwarding."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+pinas-protocol.workspace = true
+
+[lints]
+workspace = true

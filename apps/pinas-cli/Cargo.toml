@@ -1,0 +1,20 @@
+[package]
+name = "pinas-cli"
+description = "Headless PiNAS command-line interface (shares 100% of behavior with the GUI)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "pinas"
+path = "src/main.rs"
+
+[dependencies]
+pinas-core.workspace = true
+clap.workspace = true
+
+[lints]
+workspace = true

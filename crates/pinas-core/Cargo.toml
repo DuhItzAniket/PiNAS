@@ -1,0 +1,21 @@
+[package]
+name = "pinas-core"
+description = "PiNAS core: composes boards, recipes, transport, discovery and storage."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+pinas-protocol.workspace = true
+pinas-boards.workspace = true
+pinas-recipes.workspace = true
+pinas-store.workspace = true
+pinas-ssh.workspace = true
+pinas-discovery.workspace = true
+pinas-agent.workspace = true
+
+[lints]
+workspace = true

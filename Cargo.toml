@@ -1,0 +1,43 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "apps/pinas-cli"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/DuhItzAniket/PiNAS"
+homepage = "https://github.com/DuhItzAniket/PiNAS"
+authors = ["Aniket <aniketkumar10b112028@gmail.com>"]
+publish = false
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "1"
+thiserror = "2"
+uuid = { version = "1", features = ["serde"] }
+clap = { version = "4", features = ["derive"] }
+
+pinas-protocol = { path = "crates/pinas-protocol" }
+pinas-boards = { path = "crates/pinas-boards" }
+pinas-recipes = { path = "crates/pinas-recipes" }
+pinas-store = { path = "crates/pinas-store" }
+pinas-ssh = { path = "crates/pinas-ssh" }
+pinas-discovery = { path = "crates/pinas-discovery" }
+pinas-agent = { path = "crates/pinas-agent" }
+pinas-flash = { path = "crates/pinas-flash" }
+pinas-core = { path = "crates/pinas-core" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

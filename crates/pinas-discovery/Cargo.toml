@@ -1,0 +1,15 @@
+[package]
+name = "pinas-discovery"
+description = "PiNAS device discovery: mDNS, USB gadget endpoints, hostname resolution, subnet probe."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+pinas-protocol.workspace = true
+
+[lints]
+workspace = true
