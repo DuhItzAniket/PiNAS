@@ -1,0 +1,23 @@
+# Rust
+/target/
+**/*.rs.bk
+
+# Tauri / frontend (Phase 0+)
+apps/pinas-app/dist/
+apps/pinas-app/src-tauri/target/
+apps/pinas-app/src-tauri/gen/
+node_modules/
+
+# Editors / OS
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+.DS_Store
+Thumbs.db
+
+# Secrets: never commit
+*.pem
+*.key
+id_ed25519*
+.env
