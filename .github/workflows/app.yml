@@ -79,7 +79,7 @@ jobs:
           tool: trunk@0.22.2,tauri-cli@2.13.1
       - name: Build debug APK (arm64)
         run: cargo tauri android build --debug --apk --target aarch64
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pinas-android-debug-apk
           path: apps/pinas-app/src-tauri/gen/android/app/build/outputs/apk/**/*.apk

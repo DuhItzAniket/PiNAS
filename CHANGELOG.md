@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 ### Added
+- **Phase 1: Connect (desktop MVP + CLI)**
+  - `pinas-store`: SQLite v1 persistence (`devices`, `endpoints`, `credentials`, `host_keys`, `audit_events`) with `jiff` timestamps and desktop `OsKeyringVault` (`keyring`, zero secrets in SQLite)
+  - `pinas-ssh`: pure-Rust `russh` + `russh-sftp` transport (`ring` crypto only), TOFU host-key probing, Ed25519 key generation & `authorized_keys` bootstrap, non-PTY `sudo -S` script upload/execution, interactive PTY shell, and in-process `russh::server` integration tests
+  - `pinas-discovery`: concurrent USB gadget (`10.55.0.1` / `10.55.1.1`), hotspot (`192.168.4.1`), mDNS (`_ssh._tcp`, `_workstation._tcp`), hostname, and optional `/24` subnet discovery
+  - `pinas-core`: `PiNasCore` manager, multi-endpoint `SessionPool` with automatic failover, POSIX hardware/OS inventory collector, and `SecretRedactor` scrubbing logs and audit records
+  - `pinas-cli`: headless `discover`, `add`, `list`, `add-endpoint`, `connect`, `exec [--sudo]`, `shell`, and `remove` subcommands (verified live on Pi Zero 2 W)
+  - `apps/pinas-app`: real Devices dashboard, 4-step Add-Device Onboarding Wizard, Device Detail (Overview, Recipes, Activity audit log), vendored `xterm.js` + `addon-fit` PTY terminal, and a redesigned GitHub banner (`docs/assets/banner.png`) and README
 - **Phase 0: Foundations (GUI shell & mobile init)**
   - `apps/pinas-app`: Tauri 2 + Leptos (CSR/WASM via Trunk) shell with light/dark theme, responsive sidebar/bottom navigation, and app icons across desktop and mobile
   - Typed IPC payloads in `pinas-protocol` (`AppInfo`, `BoardSummary`, `RecipeSummary`, `DeviceSummary`) and conversion helpers in `pinas-core`

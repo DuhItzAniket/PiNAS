@@ -1,59 +1,117 @@
 <div align="center">
 
-<img src="docs/assets/logo.png" alt="PiNAS logo" width="110" />
+<a href="https://github.com/DuhItzAniket/PiNAS">
+  <img src="docs/assets/banner.png" alt="PiNAS — Friendly Raspberry Pi Control Center" width="100%" />
+</a>
 
-# PiNAS
+<br />
 
-**A friendly, cross-platform control center for Raspberry Pi boards: no terminal required.**
+<h3>A friendly, cross-platform control center for Raspberry Pi boards — no terminal required.</h3>
 
-Add your Pi, and PiNAS handles SSH, networking, USB/Wi-Fi/hotspot access, storage and NAS shares, system services, and an on-device AI agent ([ZeroClaw](https://github.com/zeroclaw-labs/zeroclaw)), all from a clean GUI on **Windows · macOS · Linux · Android · iOS**.
+<p>
+  Onboard your Pi in seconds, reach it over <strong>Wi-Fi, USB cable, or its own hotspot</strong>, manage NAS shares and system services, and chat with the on-device <strong>ZeroClaw</strong> AI agent — all from one native Rust app on <strong>Windows · macOS · Linux · Android · iOS</strong>.
+</p>
 
-![Status](https://img.shields.io/badge/status-Phase%200%20Foundations-blue)
-![Language](https://img.shields.io/badge/built%20with-Rust-dea584?logo=rust)
-![UI](https://img.shields.io/badge/UI-Tauri%202%20%2B%20Leptos-24c8db?logo=tauri)
-![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android%20%7C%20iOS-blue)
-![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-green)
+<p>
+  <a href="https://github.com/DuhItzAniket/PiNAS/actions/workflows/ci.yml"><img src="https://github.com/DuhItzAniket/PiNAS/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/DuhItzAniket/PiNAS/actions/workflows/app.yml"><img src="https://github.com/DuhItzAniket/PiNAS/actions/workflows/app.yml/badge.svg" alt="App Builds" /></a>
+  <a href="https://github.com/DuhItzAniket/PiNAS/releases"><img src="https://img.shields.io/github/v/release/DuhItzAniket/PiNAS?include_prereleases&label=release&color=c51a4a" alt="Release" /></a>
+  <img src="https://img.shields.io/badge/Rust-1.89%2B-dea584?logo=rust" alt="Rust 1.89+" />
+  <img src="https://img.shields.io/badge/UI-Tauri%202%20%2B%20Leptos-24c8db?logo=tauri" alt="Tauri 2 + Leptos" />
+  <img src="https://img.shields.io/badge/Platforms-Win%20%7C%20macOS%20%7C%20Linux%20%7C%20Android%20%7C%20iOS-3b82f6" alt="Platforms" />
+  <a href="LICENSE-MIT"><img src="https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-1f9d55" alt="License" /></a>
+</p>
+
+<p>
+  <a href="#why-pinas">Why PiNAS</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#roadmap">Roadmap</a> ·
+  <a href="#quick-start">Quick Start</a> ·
+  <a href="docs/guides/zeroclaw-terminal.md">ZeroClaw Guide</a> ·
+  <a href="#documentation">Docs</a>
+</p>
 
 </div>
 
 ---
 
+> [!NOTE]
+> **Current milestone — Phase 1: Connect MVP**
+> PiNAS now supports real **device discovery** (USB gadget, mDNS, hostname, subnet scan), **TOFU host-key verification**, **Ed25519 SSH key onboarding** with **OS keychain secret storage**, **multi-endpoint failover**, live **hardware/OS inventory**, a **4-step GUI onboarding wizard**, and a built-in **`xterm.js` SSH terminal** — alongside the headless `pinas` CLI.
+
+> [!TIP]
+> **Already running ZeroClaw on your Pi?** Follow the [ZeroClaw Terminal Guide](docs/guides/zeroclaw-terminal.md) to pick a provider, chat from your terminal, or tunnel the web dashboard over SSH.
+
+---
+
 ## Why PiNAS?
 
-Raspberry Pis are great home servers, NAS boxes, and AI edge devices, but almost every guide assumes you're comfortable with a Linux shell. Common pain points:
+Raspberry Pis make brilliant home servers, NAS boxes, and edge AI nodes — yet almost every guide assumes you live in a Linux shell. PiNAS bridges the gap between *"I flashed an SD card"* and *"my Pi just works"*.
 
-- *"SSH works but I can't reach the Pi over the USB cable."* (RNDIS driver issues on Windows)
-- *"I want the Pi to have its own hotspot **and** stay on my Wi-Fi."*
-- *"How do I mount a USB drive and share it on my network?"*
-- *"I changed a network setting and now I can't reach the Pi at all."*
-
-PiNAS turns these into **guided, reversible, one-click workflows**, and it always shows the exact commands it runs, so beginners can learn as they go.
-
-## ✨ Planned features
-
-| Area | What you get |
+| Common Raspberry Pi pain point | The PiNAS way |
 |---|---|
-| **Device onboarding** | Pick a board type → already flashed? → find it (mDNS / IP / USB) → login → verify the Pi's identity (host-key check) → done. PiNAS swaps the password for a per-device SSH key. |
-| **Flash & pre-configure** *(desktop)* | Download a Pi OS image, write it to an SD card, and pre-seed hostname, user, Wi-Fi, SSH, USB networking, and hotspot via cloud-init. |
-| **Multi-path connectivity** | Reach your Pi over **LAN Wi-Fi**, its **own Access Point**, or a **USB cable** (RNDIS + CDC-ECM gadget). The app switches between them automatically. |
-| **Dashboard** | CPU, temperature, throttling, RAM, disks, network, and uptime at a glance. |
-| **Network center** | Wi-Fi networks, hotspot, USB gadget, static IP. Every change uses **automatic rollback**: if the app loses contact, the Pi reverts on its own. |
-| **NAS / Storage** | Detect disks, format/mount safely, create Samba (SMB) / NFS shares, check SMART health, set up a Time Machine target. |
-| **System** | Services (systemd), packages (apt), updates, `config.txt` editor with backups, users, logs, reboot/shutdown. |
-| **Files** | SFTP file browser with drag-and-drop upload/download. |
-| **Terminal** | Full built-in terminal for when you *do* want the CLI. |
-| **AI Agent** | Install and configure **ZeroClaw**, pick a provider/model, chat with the on-device agent, manage cron jobs and skills. |
-| **Recipes** | Versioned, idempotent automation bundles (e.g. "USB Ethernet", "Hotspot + Wi-Fi", "Samba NAS") with built-in board compatibility checks. |
+| *"SSH works on Wi-Fi, why won't the USB cable work on Windows?"* | One-click **RNDIS + CDC-ECM composite USB gadget** with Microsoft OS descriptors — Windows loads its built-in driver automatically. |
+| *"I want the Pi to broadcast its own hotspot **and** stay on my Wi-Fi."* | Creates a virtual `uap0` AP interface with a channel-follow watcher so both share the single radio cleanly. |
+| *"I changed a network setting and locked myself out of the Pi."* | Every high-risk recipe snapshots configs and arms an on-Pi **watchdog auto-rollback** (`systemd-run`). |
+| *"I don't want to type `ssh` or remember IP addresses and passwords."* | **Guided 4-step onboarding**: discovers your Pi, verifies its fingerprint, swaps your password for an OS-keychain SSH key, and fails over across USB / LAN / hotspot automatically. |
+| *"How do I mount a USB drive and share it to Windows / macOS?"* | Safe **NAS / Storage wizards** *(Phase 5)* for formatting, UUID `fstab` mounts (`nofail`), Samba/NFS shares, and SMART health. |
 
-## 🏗️ Architecture at a glance
+---
+
+## Features
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🧭 Guided Onboarding & Keychain Security</h3>
+      <ul>
+        <li>Auto-discovers Pis via <strong>USB gadget</strong> (<code>10.55.0.1</code>), <strong>mDNS</strong> (<code>_ssh._tcp</code>), hostname, or <code>/24</code> scan.</li>
+        <li>Displays the SHA256 host key fingerprint (<strong>TOFU</strong>) and hard-stops if it ever changes.</li>
+        <li>Generates a per-device <strong>Ed25519 SSH key</strong>, stores secrets strictly in the OS keychain/keystore (never in SQLite), and redacts secrets from all logs and audit trails.</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <h3>🔌 Multi-Path Connectivity & Failover</h3>
+      <ul>
+        <li>Reach any Pi over <strong>Home Wi-Fi / Ethernet</strong>, its <strong>own Wi-Fi Hotspot</strong>, or a <strong>USB data cable</strong>.</li>
+        <li><code>SessionPool</code> tries endpoints by priority and fails over automatically if a link drops.</li>
+        <li>Built-in <strong><code>xterm.js</code> VT100 terminal</strong> over SSH with quick keys (<code>Ctrl+C</code>, <code>Tab</code>, <code>Esc</code>) for when you want a shell.</li>
+      </ul>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🧩 Versioned, Reversible Recipes</h3>
+      <ul>
+        <li>Board-aware automation bundles in <a href="recipes"><code>recipes/</code></a> with <code>check → apply → verify → rollback</code>.</li>
+        <li>Ships with real-hardware-validated recipes for <strong>Pi Zero 2 W</strong>: <code>usb-gadget-ethernet</code>, <code>wifi-access-point</code>, and <code>zeroclaw-install</code>.</li>
+        <li>Every action logs exact redacted commands in the <strong>Activity</strong> view so beginners can learn as they go.</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <h3>🤖 ZeroClaw AI Agent & NAS Roadmap</h3>
+      <ul>
+        <li><strong>ZeroClaw</strong> integration via its native <code>zeroclaw acp</code> JSON-RPC stdio interface — <strong>zero open ports</strong> on your network.</li>
+        <li>Upcoming phases: live telemetry dashboard, SFTP file browser, systemd/apt manager <em>(Phase 2)</em>, Samba/NFS NAS wizard <em>(Phase 5)</em>, SD card flashing with cloud-init <em>(Phase 6)</em>, and mobile polish <em>(Phase 7)</em>.</li>
+      </ul>
+    </td>
+  </tr>
+</table>
+
+---
+
+## Architecture
+
+PiNAS uses **one pure-Rust core** across all five platforms. Everything runs over standard SSH (`russh`) with **no mandatory daemon** on the Pi and **no newly exposed network ports**.
 
 ```mermaid
 flowchart LR
-    subgraph Client["PiNAS App (Rust)"]
-        UI["Leptos UI<br/>(WASM in Tauri WebView)"]
-        IPC["Tauri commands & events"]
-        CORE["pinas-core<br/>devices · sessions · jobs · recipes"]
-        SSH["pinas-ssh<br/>(russh + SFTP)"]
+    subgraph Client["PiNAS App (Rust · Win / macOS / Linux / Android / iOS)"]
+        UI["Leptos UI<br/>(WASM in Tauri 2 WebView + xterm.js)"]
+        IPC["Typed Tauri IPC"]
+        CORE["pinas-core<br/>SessionPool · Inventory · Redactor"]
+        SSH["pinas-ssh<br/>(russh + SFTP + PTY)"]
         DISC["pinas-discovery<br/>(mDNS · USB · scan)"]
         STORE["pinas-store<br/>(SQLite + OS keychain)"]
         AG["pinas-agent<br/>(ZeroClaw ACP client)"]
@@ -61,109 +119,129 @@ flowchart LR
         CORE --> SSH & DISC & STORE & AG
     end
 
-    subgraph Pi["Raspberry Pi"]
+    subgraph Pi["Raspberry Pi (Stock Pi OS)"]
         SSHD["sshd"]
         SYS["systemd · NetworkManager<br/>apt · Samba · disks"]
         ZC["ZeroClaw agent"]
-        PD["pinasd (optional)<br/>JSON-RPC over SSH stdio"]
-        SSHD --> SYS & ZC & PD
+        SSHD --> SYS & ZC
     end
 
-    SSH ==>|"SSH over Wi-Fi LAN / Pi hotspot / USB cable"| SSHD
+    SSH ==>|"SSH over USB cable / Wi-Fi LAN / Pi hotspot"| SSHD
 ```
 
-**Key design principles**
+**Core design commitments:**
+1. **Agentless first** — works against a stock Raspberry Pi OS image over SSH (`pinasd` companion is optional).
+2. **Zero open ports** — SFTP, terminal PTY, telemetry, and ZeroClaw ACP chat all tunnel inside SSH.
+3. **Pure-Rust transport** — `russh` + `ring` (no OpenSSL / `libssh2`), enforced in CI by `cargo-deny` so Android & iOS cross-compile cleanly.
+4. **Reversible by default** — snapshots + watchdog rollback on network/boot edits.
+5. **CLI parity** — `pinas-cli` drives the exact same `pinas-core` engine as the GUI.
 
-1. **Agentless first.** Everything works over plain SSH on a stock Pi OS. An optional companion daemon (`pinasd`) adds richer telemetry later.
-2. **Zero open ports.** The agent chat, telemetry, and SFTP all run *inside* the SSH connection. Nothing new is exposed on your network.
-3. **Reversible by default.** Risky changes (network, `config.txt`, disks) are staged, backed up, and rolled back automatically if they fail.
-4. **Transparent.** Every action shows the commands it will run. Nothing is hidden.
-5. **One Rust core, five platforms.** Shared crates; only thin platform adapters differ.
+👉 Deep dive: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**
 
-👉 Full details: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**
+---
 
-## 🗺️ Roadmap
+## Roadmap
 
-| Phase | Milestone | Highlights |
-|---|---|---|
-| 0 | **Foundations** ✅ | Workspace, CI, ADRs, Tauri + Leptos shell building on desktop & mobile |
-| 1 | **Connect** (desktop MVP) | Device registry, add-device wizard, SSH keys, host-key trust, discovery, terminal |
-| 2 | **Control** | Dashboard, services, packages, files (SFTP), logs, power, `config.txt` |
-| 3 | **Network** | Recipe engine, Wi-Fi, hotspot, USB gadget, static IP, auto-rollback |
-| 4 | **Agent** | ZeroClaw install / configure / service / chat (ACP), cron & skills |
-| 5 | **NAS** | Disks, mounts, Samba/NFS, SMART, Time Machine |
-| 6 | **Flash** | Image writer + cloud-init pre-configuration |
-| 7 | **Mobile** | Android & iOS polish (keystore, mDNS, QR pairing) |
-| 8 | **1.0** | Security review, auto-update, i18n, accessibility, docs |
+| Phase | Milestone | Status | Highlights |
+|---|---|:-:|---|
+| **0** | **[Foundations](https://github.com/DuhItzAniket/PiNAS/issues/1)** | ✅ | Rust workspace, ADRs, `cargo-deny`, Tauri 2 + Leptos shell, Windows/Linux/Android APK builds |
+| **1** | **[Connect](https://github.com/DuhItzAniket/PiNAS/issues/2)** | ✅ | SQLite + OS keychain vault, `russh` SSH/SFTP/PTY, Ed25519 onboarding, discovery, failover, 4-step GUI wizard, `xterm.js`, `pinas` CLI |
+| **2** | **[Control](https://github.com/DuhItzAniket/PiNAS/issues/3)** | 🔜 | Live telemetry dashboard, systemd services, `apt` packages, SFTP file browser, `journalctl` logs, `config.txt` editor |
+| **3** | **[Network](https://github.com/DuhItzAniket/PiNAS/issues/4)** | 📋 | Interactive recipe runner, Wi-Fi/hotspot/USB UI, QR hotspot join, watchdog auto-rollback |
+| **4** | **[Agent](https://github.com/DuhItzAniket/PiNAS/issues/5)** | 📋 | One-click ZeroClaw setup, schema-driven settings, streaming ACP chat, cron & skills |
+| **5** | **[NAS](https://github.com/DuhItzAniket/PiNAS/issues/6)** | 📋 | Disk wizard, UUID mounts, Samba/NFS shares, SMART health, Time Machine |
+| **6** | **[Flash](https://github.com/DuhItzAniket/PiNAS/issues/7)** | 📋 | Desktop OS downloader, elevated raw SD writer, cloud-init pre-configuration |
+| **7** | **[Mobile](https://github.com/DuhItzAniket/PiNAS/issues/8)** | 📋 | Android Keystore & MulticastLock, iOS Keychain & Bonjour, QR device pairing |
+| **8** | **[1.0](https://github.com/DuhItzAniket/PiNAS/issues/9)** | 📋 | Security audit, signed auto-updates, code signing, i18n, full hardware sign-off |
 
-👉 Full plan with tasks and exit criteria: **[docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)**
+👉 Full task checklists & risk register: **[docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)**
 
-## 🧩 Supported boards (target)
+---
 
-Any Raspberry Pi that runs Raspberry Pi OS (or a Debian-based distro) with SSH. Capabilities are detected per board. See **[docs/BOARD_SUPPORT.md](docs/BOARD_SUPPORT.md)**.
+## Quick Start
 
-Pi Zero / Zero W · **Zero 2 W** · 3A+ / 3B / 3B+ · 4B · 400 · **5** · 500 · CM3 / CM4 / CM5 · *other Debian-based SBCs (generic mode)*
-
-## 📁 Repository layout
-
-```
-PiNAS/
-├── apps/
-│   ├── pinas-app/        # Tauri 2 + Leptos GUI (desktop + mobile)   [Phase 0]
-│   └── pinas-cli/        # Headless CLI over the same core (dev/test, power users)
-├── crates/
-│   ├── pinas-core/       # Domain model, device manager, job runner
-│   ├── pinas-protocol/   # Serde types shared by UI (WASM) and backend
-│   ├── pinas-ssh/        # SSH/SFTP transport, sudo exec, port forwarding
-│   ├── pinas-discovery/  # mDNS, USB-gadget detection, subnet probe
-│   ├── pinas-store/      # SQLite + OS keychain secret vault
-│   ├── pinas-recipes/    # Recipe format, planner, executor, rollback
-│   ├── pinas-boards/     # Board capability database
-│   ├── pinas-agent/      # ZeroClaw ACP (JSON-RPC 2.0) client
-│   └── pinas-flash/      # SD-card image writer (desktop only)
-├── pi/pinasd/            # Optional on-Pi companion daemon             [Phase 2+]
-├── recipes/              # Built-in recipes (TOML + shell)
-└── docs/                 # Architecture, plan, ADRs, specs
-```
-
-## 🚀 Getting started (developers)
-
-> PiNAS has completed **Phase 0 (Foundations)**: the Rust workspace, CLI, and Tauri 2 + Leptos GUI shell build and run with typed IPC (showing demo devices alongside the real board and recipe catalogs). Live SSH onboarding arrives in **Phase 1**.
+### 1. Headless CLI (`pinas`)
 
 ```bash
 git clone https://github.com/DuhItzAniket/PiNAS.git
 cd PiNAS
 
-# Core workspace & CLI
-cargo build --workspace
-cargo test --workspace
-cargo run -p pinas-cli -- boards        # list known boards & capabilities
-
-# GUI app (Windows / macOS / Linux / Android / iOS)
-cd apps/pinas-app
-cargo tauri dev                         # desktop app with live UI reload
+cargo test --workspace                                    # run unit & in-process SSH/failover tests
+cargo run -p pinas-cli -- boards                          # list all 14 supported board families
+cargo run -p pinas-cli -- discover --host RP              # find Pis over USB, mDNS, or hostname
+cargo run -p pinas-cli -- add --name RP --host RP --user aniket --save-sudo
+cargo run -p pinas-cli -- exec RP --sudo "vcgencmd measure_temp"
+cargo run -p pinas-cli -- shell RP                        # interactive SSH shell
 ```
 
-Prerequisites: Rust stable (see `rust-toolchain.toml`), plus `trunk` and `tauri-cli` for the GUI. Full desktop/mobile setup instructions are in **[apps/pinas-app/README.md](apps/pinas-app/README.md)**.
+### 2. Cross-Platform GUI (`apps/pinas-app`)
 
-## 📚 Documentation
+Prerequisites: Rust stable (`1.89+`), `wasm32-unknown-unknown` target, `trunk`, and `tauri-cli` (see [apps/pinas-app/README.md](apps/pinas-app/README.md) for Windows/macOS/Linux/Android/iOS prerequisites).
 
-- [Architecture](docs/ARCHITECTURE.md): components, data flow, diagrams
-- [Implementation Plan](docs/IMPLEMENTATION_PLAN.md): phases, tasks, exit criteria
-- [Recipe Specification](docs/RECIPES.md): how automation bundles work
-- [Board Support](docs/BOARD_SUPPORT.md): capability matrix
-- [ZeroClaw Terminal Guide](docs/guides/zeroclaw-terminal.md): test ZeroClaw on your Pi right now
-- [Architecture Decision Records](docs/adr/): why we chose what we chose
-- [Security Policy](SECURITY.md) · [Contributing](CONTRIBUTING.md)
+```bash
+cd apps/pinas-app
+cargo tauri dev                                           # launch desktop GUI with live UI reload
+cargo tauri build --debug --no-bundle                     # build desktop binary
+cargo tauri android build --debug --apk --target aarch64  # build Android arm64 APK
+```
 
-## 🤝 Contributing
-
-Contributions, ideas, and board testing reports are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
-
-## 📜 License
-
-Dual-licensed under either of [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
+> [!TIP]
+> Prebuilt Windows, Linux, and Android APK artifacts are also uploaded on every CI run of [App Builds](https://github.com/DuhItzAniket/PiNAS/actions/workflows/app.yml).
 
 ---
 
-<sub>**Topics:** `raspberry-pi` `rust` `tauri` `leptos` `nas` `home-server` `self-hosted` `ssh` `gui` `cross-platform` `android` `ios` `iot` `zeroclaw` `ai-agent` `raspberry-pi-zero-2w` `samba` `network-manager`</sub>
+<details>
+<summary><strong>📁 Repository Layout</strong> — 9 library crates, CLI, Tauri + Leptos app, recipes &amp; docs</summary>
+
+```text
+PiNAS/
+├── apps/
+│   ├── pinas-app/          # Tauri 2 + Leptos (WASM) GUI for Win/macOS/Linux/Android/iOS
+│   └── pinas-cli/          # Headless CLI driving pinas-core directly
+├── crates/
+│   ├── pinas-core/         # Device manager, SessionPool (failover), inventory, redactor
+│   ├── pinas-protocol/     # I/O-free Serde types shared across backend & WASM UI
+│   ├── pinas-ssh/          # Pure-Rust russh SSH/SFTP/PTY client & Ed25519 keygen
+│   ├── pinas-discovery/    # USB gadget probe, mDNS (_ssh._tcp), hostname & /24 sweep
+│   ├── pinas-store/        # SQLite v1 persistence + OS keychain/keystore vault
+│   ├── pinas-boards/       # Embedded board capability database (14 Pi families)
+│   ├── pinas-recipes/      # Recipe manifest parser, compatibility & output protocol
+│   ├── pinas-agent/        # ZeroClaw ACP (JSON-RPC 2.0) framing & client
+│   └── pinas-flash/        # SD-card image writer & cloud-init helper (Phase 6)
+├── recipes/                # Built-in recipes (usb-gadget-ethernet, wifi-access-point, zeroclaw-install)
+├── pi/pinasd/              # Optional on-Pi stdio companion daemon (Phase 2+)
+└── docs/                   # Architecture, implementation plan, ADRs, board matrix, guides
+```
+
+</details>
+
+<details>
+<summary><strong>🧩 Supported Boards &amp; Platforms</strong> — Pi Zero 2 W hardware-verified, 14 board families mapped</summary>
+
+- **Verified reference hardware:** **Raspberry Pi Zero 2 W** (Pi OS Lite 64-bit Trixie — USB RNDIS+ECM gadget, concurrent `wlan0` + `uap0` hotspot, ZeroClaw v0.9.1).
+- **Mapped board families:** Pi Zero / Zero W · Zero 2 W · 2B · 3A+ · 3B / 3B+ · 4B · 400 · **Pi 5** · 500 · CM3 / CM3+ · CM4 · CM5.
+- **Platforms:** Windows, macOS, Linux (full feature set + flashing in Phase 6); Android & iOS (SSH over LAN/AP, mDNS, terminal, agent chat, NAS management).
+
+See the full capability table in **[docs/BOARD_SUPPORT.md](docs/BOARD_SUPPORT.md)** and platform table in **[docs/ARCHITECTURE.md#14-platform-matrix](docs/ARCHITECTURE.md#14-platform-matrix)**.
+
+</details>
+
+---
+
+## Documentation
+
+| Document | Description |
+|---|---|
+| **[Architecture](docs/ARCHITECTURE.md)** | System context, crate dependency rules, connectivity state machine, sequence diagrams, ER schema, and threat model |
+| **[Implementation Plan](docs/IMPLEMENTATION_PLAN.md)** | Phased roadmap (Phases 0–8), task checklists, exit criteria, and risk register |
+| **[Recipe Specification](docs/RECIPES.md)** | Manifest schema, script exit-code contract, progress directives, and rollback lifecycle |
+| **[Board Support](docs/BOARD_SUPPORT.md)** | Hardware capability matrix across 14 Raspberry Pi board families |
+| **[ZeroClaw Terminal Guide](docs/guides/zeroclaw-terminal.md)** | Step-by-step guide to running and testing ZeroClaw on your Pi right now |
+| **[ADRs](docs/adr/)** | Decision records: Tauri 2 + Leptos · Agentless `russh` SSH · ZeroClaw via ACP |
+| **[Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)** | Vulnerability reporting and contribution workflow |
+
+---
+
+## License
+
+Dual-licensed under either **[MIT](LICENSE-MIT)** or **[Apache-2.0](LICENSE-APACHE)**, at your option.
