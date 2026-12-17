@@ -1,12 +1,14 @@
 <div align="center">
 
-# 🥧 PiNAS
+<img src="docs/assets/logo.png" alt="PiNAS logo" width="110" />
+
+# PiNAS
 
 **A friendly, cross-platform control center for Raspberry Pi boards: no terminal required.**
 
 Add your Pi, and PiNAS handles SSH, networking, USB/Wi-Fi/hotspot access, storage and NAS shares, system services, and an on-device AI agent ([ZeroClaw](https://github.com/zeroclaw-labs/zeroclaw)), all from a clean GUI on **Windows · macOS · Linux · Android · iOS**.
 
-![Status](https://img.shields.io/badge/status-planning-orange)
+![Status](https://img.shields.io/badge/status-Phase%200%20Foundations-blue)
 ![Language](https://img.shields.io/badge/built%20with-Rust-dea584?logo=rust)
 ![UI](https://img.shields.io/badge/UI-Tauri%202%20%2B%20Leptos-24c8db?logo=tauri)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android%20%7C%20iOS-blue)
@@ -84,7 +86,7 @@ flowchart LR
 
 | Phase | Milestone | Highlights |
 |---|---|---|
-| 0 | **Foundations** | Workspace, CI, ADRs, Tauri + Leptos shell building on all 5 targets |
+| 0 | **Foundations** ✅ | Workspace, CI, ADRs, Tauri + Leptos shell building on desktop & mobile |
 | 1 | **Connect** (desktop MVP) | Device registry, add-device wizard, SSH keys, host-key trust, discovery, terminal |
 | 2 | **Control** | Dashboard, services, packages, files (SFTP), logs, power, `config.txt` |
 | 3 | **Network** | Recipe engine, Wi-Fi, hotspot, USB gadget, static IP, auto-rollback |
@@ -126,17 +128,23 @@ PiNAS/
 
 ## 🚀 Getting started (developers)
 
-> PiNAS is in the **planning / foundations** stage. The workspace builds, but the GUI is not usable yet.
+> PiNAS has completed **Phase 0 (Foundations)**: the Rust workspace, CLI, and Tauri 2 + Leptos GUI shell build and run with typed IPC (showing demo devices alongside the real board and recipe catalogs). Live SSH onboarding arrives in **Phase 1**.
 
 ```bash
 git clone https://github.com/DuhItzAniket/PiNAS.git
 cd PiNAS
+
+# Core workspace & CLI
 cargo build --workspace
 cargo test --workspace
 cargo run -p pinas-cli -- boards        # list known boards & capabilities
+
+# GUI app (Windows / macOS / Linux / Android / iOS)
+cd apps/pinas-app
+cargo tauri dev                         # desktop app with live UI reload
 ```
 
-Prerequisites: Rust stable (see `rust-toolchain.toml`). Tauri prerequisites for the GUI will be documented in Phase 0.
+Prerequisites: Rust stable (see `rust-toolchain.toml`), plus `trunk` and `tauri-cli` for the GUI. Full desktop/mobile setup instructions are in **[apps/pinas-app/README.md](apps/pinas-app/README.md)**.
 
 ## 📚 Documentation
 
@@ -144,6 +152,7 @@ Prerequisites: Rust stable (see `rust-toolchain.toml`). Tauri prerequisites for 
 - [Implementation Plan](docs/IMPLEMENTATION_PLAN.md): phases, tasks, exit criteria
 - [Recipe Specification](docs/RECIPES.md): how automation bundles work
 - [Board Support](docs/BOARD_SUPPORT.md): capability matrix
+- [ZeroClaw Terminal Guide](docs/guides/zeroclaw-terminal.md): test ZeroClaw on your Pi right now
 - [Architecture Decision Records](docs/adr/): why we chose what we chose
 - [Security Policy](SECURITY.md) · [Contributing](CONTRIBUTING.md)
 
