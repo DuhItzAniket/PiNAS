@@ -1,0 +1,27 @@
+[package]
+name = "pinas-ui"
+description = "PiNAS user interface (Leptos, compiled to WebAssembly and hosted by Tauri)."
+version = "0.0.1"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+pinas-protocol = { path = "../../crates/pinas-protocol" }
+leptos = { version = "0.8", features = ["csr"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = ["Window", "Document", "Element", "Storage", "MediaQueryList"] }
+serde = { version = "1", features = ["derive"] }
+serde-wasm-bindgen = "0.6"
+console_error_panic_hook = "0.1"
+
+[workspace]
+resolver = "3"
+members = ["src-tauri"]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1

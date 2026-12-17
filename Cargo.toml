@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "apps/pinas-cli"]
+# The GUI is its own workspace (needs Tauri system deps + the wasm32 target).
+exclude = ["apps/pinas-app"]
 
 [workspace.package]
 version = "0.0.1"

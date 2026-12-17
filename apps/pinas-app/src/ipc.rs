@@ -1,0 +1,51 @@
+//! Typed bridge to the Tauri backend.
+//!
+//! Payload types come from `pinas-protocol`, the same crate the backend uses,
+//! so both sides always agree on the schema.
+
+use pinas_protocol::{ErrorInfo, ErrorKind};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use wasm_bindgen::prelude::*;
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(catch, js_namespace = ["window", "__TAURI__", "core"], js_name = invoke)]
+    async fn tauri_invoke(cmd: &str, args: JsValue) -> Result<JsValue, JsValue>;
+}
+
+/// True when running inside the Tauri shell (false in a plain browser via `trunk serve`).
+pub fn in_tauri() -> bool {
+    web_sys::window()
+        .and_then(|w| js_sys::Reflect::get(&w, &JsValue::from_str("__TAURI__")).ok())
+        .is_some_and(|v| !v.is_undefined())
+}
+
+/// No-argument marker.
+#[derive(Serialize)]
+pub struct NoArgs {}
+
+/// Call a backend command. Argument structs must use `#[serde(rename_all = "camelCase")]`
+/// to match Tauri's argument naming.
+pub async fn invoke<A: Serialize, R: DeserializeOwned>(cmd: &str, args: &A) -> Result<R, ErrorInfo> {
+    if !in_tauri() {
+        return Err(ErrorInfo::new(
+            ErrorKind::Internal,
+            "The PiNAS backend is not available.",
+            Some("You're viewing the UI in a browser. Run `cargo tauri dev` to start the full app."),
+        ));
+    }
+    let ser = serde_wasm_bindgen::Serializer::json_compatible();
+    let js_args = args.serialize(&ser).map_err(|e| internal(e.to_string()))?;
+    match tauri_invoke(cmd, js_args).await {
+        Ok(v) => {
+            serde_wasm_bindgen::from_value(v).map_err(|e| internal(format!("bad response from `{cmd}`: {e}")))
+        }
+        Err(e) => Err(serde_wasm_bindgen::from_value::<ErrorInfo>(e.clone())
+            .unwrap_or_else(|_| internal(e.as_string().unwrap_or_else(|| format!("{e:?}"))))),
+    }
+}
+
+fn internal(message: String) -> ErrorInfo {
+    ErrorInfo { kind: ErrorKind::Internal, message, hint: None }
+}

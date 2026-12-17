@@ -1,0 +1,42 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "PiNAS",
+  "version": "0.0.1",
+  "identifier": "io.github.duhitzaniket.pinas",
+  "build": {
+    "beforeDevCommand": "trunk serve",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "trunk build --release",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "title": "PiNAS",
+        "width": 1180,
+        "height": 760,
+        "minWidth": 360,
+        "minHeight": 560
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "Utility",
+    "shortDescription": "Raspberry Pi control center",
+    "longDescription": "PiNAS is a friendly GUI to set up and manage Raspberry Pi boards: SSH, USB / Wi-Fi / hotspot access, NAS shares, services and the ZeroClaw AI agent.",
+    "copyright": "© 2026 Aniket and PiNAS contributors",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
+  }
+}

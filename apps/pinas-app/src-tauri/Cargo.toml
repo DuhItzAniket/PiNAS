@@ -1,0 +1,23 @@
+[package]
+name = "pinas-app"
+description = "PiNAS desktop & mobile app (Tauri 2 backend)."
+version = "0.0.1"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+# `_lib` suffix avoids a name clash with the bin target on Windows.
+name = "pinas_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = "1"
+pinas-core = { path = "../../../crates/pinas-core" }
+pinas-protocol = { path = "../../../crates/pinas-protocol" }

@@ -2,10 +2,14 @@
 /target/
 **/*.rs.bk
 
-# Tauri / frontend (Phase 0+)
+# Tauri / frontend
+apps/pinas-app/target/
 apps/pinas-app/dist/
 apps/pinas-app/src-tauri/target/
-apps/pinas-app/src-tauri/gen/
+apps/pinas-app/src-tauri/gen/schemas/
+apps/pinas-app/src-tauri/gen/android/app/src/main/assets/
+apps/pinas-app/src-tauri/gen/android/app/src/main/jniLibs/
+apps/pinas-app/src-tauri/gen/android/app/tauri.properties
 node_modules/
 
 # Editors / OS
