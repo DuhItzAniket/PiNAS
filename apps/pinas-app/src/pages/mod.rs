@@ -1,19 +1,27 @@
-//! Pages for the Phase 0 shell: Devices (demo data), Recipes, Boards, About.
+//! Pages for PiNAS (Phase 1: Connect MVP).
+
+mod device_detail;
+mod devices;
+mod wizard;
+
+pub use device_detail::DeviceDetail;
+pub use devices::Devices;
+pub use wizard::AddWizard;
 
 use crate::ipc::{self, NoArgs};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use pinas_protocol::{
-    AppInfo, BoardSummary, Capability, CompatLevel, ConnectionState, DeviceSummary, EndpointKind, ErrorInfo,
-    RecipeSummary, Support,
+    AppInfo, BoardSummary, Capability, CompatLevel, ConnectionState, EndpointKind, ErrorInfo, RecipeSummary,
+    Support,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-type Loaded<T> = RwSignal<Option<Result<T, ErrorInfo>>>;
+pub type Loaded<T> = RwSignal<Option<Result<T, ErrorInfo>>>;
 
 /// Fire a backend call once and expose the result as a signal.
-fn fetch<T, A>(cmd: &'static str, args: A) -> Loaded<T>
+pub fn fetch<T, A>(cmd: &'static str, args: A) -> Loaded<T>
 where
     T: DeserializeOwned + Send + Sync + 'static,
     A: Serialize + 'static,
@@ -27,7 +35,7 @@ where
 }
 
 /// Loading / error / content switch.
-fn render<T, V>(s: Loaded<T>, f: impl Fn(T) -> V + Send + Sync + 'static) -> impl IntoView
+pub fn render<T, V>(s: Loaded<T>, f: impl Fn(T) -> V + Send + Sync + 'static) -> impl IntoView
 where
     T: Clone + Send + Sync + 'static,
     V: IntoView + 'static,
@@ -39,16 +47,16 @@ where
     }
 }
 
-fn error_banner(e: ErrorInfo) -> impl IntoView {
+pub fn error_banner(e: ErrorInfo) -> impl IntoView {
     view! {
         <div class="banner error">
             <b>{e.message}</b>
-            {e.hint.map(|h| view! { <div class="muted">{h}</div> })}
+            {e.hint.map(|h| view! { <div class="muted" style="margin-top:4px">{h}</div> })}
         </div>
     }
 }
 
-fn page_head(title: &'static str, subtitle: &'static str) -> impl IntoView {
+pub fn page_head(title: &'static str, subtitle: &'static str) -> impl IntoView {
     view! {
         <div>
             <h1>{title}</h1>
@@ -57,73 +65,26 @@ fn page_head(title: &'static str, subtitle: &'static str) -> impl IntoView {
     }
 }
 
-// ───────────────────────────── Devices ─────────────────────────────
-
-#[component]
-pub fn Devices() -> impl IntoView {
-    let devices: Loaded<Vec<DeviceSummary>> = fetch("list_devices", NoArgs {});
-    view! {
-        <div class="page-head">
-            {page_head("Devices", "Your Raspberry Pi boards and every way to reach them.")}
-            <button class="btn" disabled=true title="Arrives in Phase 1">"＋ Add device"</button>
-        </div>
-        {render(devices, |list| {
-            let demo = list.iter().any(|d| d.demo);
-            view! {
-                {demo.then(|| view! {
-                    <div class="banner">
-                        "Demo data. Adding and connecting to real devices arrives in "
-                        <b>"Phase 1: Connect"</b>"."
-                    </div>
-                })}
-                <div class="grid">{list.into_iter().map(device_card).collect_view()}</div>
-            }
-        })}
+pub fn status_pill(state: &ConnectionState) -> (&'static str, String) {
+    match state {
+        ConnectionState::Connected { endpoint } => ("ok", format!("Connected ({})", endpoint.host)),
+        ConnectionState::Probing | ConnectionState::Authenticating | ConnectionState::Reconnecting => {
+            ("info", "Connecting…".into())
+        }
+        ConnectionState::Degraded => ("warn", "Unstable".into()),
+        ConnectionState::Unreachable => ("bad", "Unreachable".into()),
+        ConnectionState::HostKeyMismatch { .. } => ("bad", "Host key changed".into()),
+        ConnectionState::AuthFailed => ("bad", "Login failed".into()),
+        ConnectionState::Idle => ("", "Not connected".into()),
     }
 }
 
-fn device_card(d: DeviceSummary) -> impl IntoView {
-    let (cls, label) = match &d.state {
-        ConnectionState::Connected { .. } => ("ok", "Connected"),
-        ConnectionState::Probing | ConnectionState::Authenticating | ConnectionState::Reconnecting => {
-            ("info", "Connecting…")
-        }
-        ConnectionState::Degraded => ("warn", "Unstable"),
-        ConnectionState::Unreachable => ("bad", "Unreachable"),
-        ConnectionState::HostKeyMismatch { .. } => ("bad", "Host key changed"),
-        ConnectionState::AuthFailed => ("bad", "Login failed"),
-        ConnectionState::Idle => ("", "Not connected"),
-    };
-    view! {
-        <div class="card stack">
-            <div class="row between">
-                <div>
-                    <h3>{d.name}</h3>
-                    <div class="sub">{d.board_name.unwrap_or_else(|| "Unknown board".into())}</div>
-                </div>
-                <span class=format!("pill {cls}")>{label}</span>
-            </div>
-            <dl class="kv">
-                <dt>"Hostname"</dt>
-                <dd>{d.hostname}</dd>
-                <dt>"OS"</dt>
-                <dd>{d.os.unwrap_or_else(|| "-".into())}</dd>
-            </dl>
-            <div class="row">
-                {d.endpoints
-                    .into_iter()
-                    .map(|e| {
-                        let kind = match e.kind {
-                            EndpointKind::Usb => "USB",
-                            EndpointKind::Lan => "Wi-Fi/LAN",
-                            EndpointKind::Ap => "Hotspot",
-                            EndpointKind::Remote => "Remote",
-                        };
-                        view! { <span class="chip"><b>{kind}</b>{e.host}</span> }
-                    })
-                    .collect_view()}
-            </div>
-        </div>
+pub fn endpoint_kind_label(kind: EndpointKind) -> &'static str {
+    match kind {
+        EndpointKind::Usb => "USB",
+        EndpointKind::Lan => "Wi-Fi/LAN",
+        EndpointKind::Ap => "Hotspot",
+        EndpointKind::Remote => "Remote",
     }
 }
 
@@ -136,9 +97,9 @@ struct ListRecipesArgs {
 }
 
 #[component]
-pub fn Recipes() -> impl IntoView {
+pub fn Recipes(initial_board: Option<String>) -> impl IntoView {
     let boards: Loaded<Vec<BoardSummary>> = fetch("list_boards", NoArgs {});
-    let board = RwSignal::new(Some("pi-zero-2-w".to_string()));
+    let board = RwSignal::new(initial_board.or_else(|| Some("pi-zero-2-w".to_string())));
     let recipes: Loaded<Vec<RecipeSummary>> = RwSignal::new(None);
 
     Effect::new(move |_| {
@@ -180,7 +141,7 @@ pub fn Recipes() -> impl IntoView {
     }
 }
 
-fn recipe_card(r: RecipeSummary) -> impl IntoView {
+pub fn recipe_card(r: RecipeSummary) -> impl IntoView {
     let compat = r.compat.map(|c| match c {
         CompatLevel::Compatible => ("ok", "Compatible"),
         CompatLevel::Uncertain => ("warn", "Depends on device"),
@@ -304,9 +265,9 @@ pub fn About() -> impl IntoView {
             </div>
             <div class="card stack">
                 <h3>"Roadmap"</h3>
-                <div class="sub">"Phase 0 · Foundations: you are here"</div>
+                <div class="sub">"Phase 1 · Connect MVP"</div>
                 <div>
-                    "Next: add real devices, secure SSH keys, discovery over USB / Wi-Fi / hotspot, and a built-in terminal."
+                    "Real device onboarding, OS keychain secrets, SSH key bootstrap, multi-endpoint failover, and a built-in terminal."
                 </div>
                 <div class="chip">"github.com/DuhItzAniket/PiNAS"</div>
             </div>

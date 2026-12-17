@@ -1,16 +1,51 @@
 //! PiNAS Tauri backend.
 //!
-//! Commands are thin adapters: they call `pinas-core` and return `pinas-protocol`
-//! types, which the Leptos UI deserializes with the very same definitions.
+//! Commands are thin adapters: they call [`PiNasCore`] and return
+//! `pinas-protocol` types, which the Leptos UI deserializes with the very same
+//! definitions.
 
 mod commands;
 
+use pinas_core::PiNasCore;
+use pinas_core::store::{MemoryVault, Store};
+use std::sync::Arc;
+
+/// Managed Tauri state shared across all commands.
+pub struct AppState {
+    pub core: Arc<PiNasCore>,
+}
+
+fn init_core() -> Arc<PiNasCore> {
+    match PiNasCore::open_default() {
+        Ok(core) => Arc::new(core),
+        Err(_) => {
+            let store = Store::open_in_memory().expect("in-memory sqlite");
+            Arc::new(PiNasCore::with_store_and_vault(store, Arc::new(MemoryVault::default())))
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let state = AppState { core: init_core() };
     tauri::Builder::default()
+        .manage(state)
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
             commands::list_devices,
+            commands::discover_devices,
+            commands::probe_host,
+            commands::onboard_device,
+            commands::delete_device,
+            commands::connect_device,
+            commands::disconnect_device,
+            commands::add_device_endpoint,
+            commands::get_inventory,
+            commands::list_audit,
+            commands::terminal_open,
+            commands::terminal_input,
+            commands::terminal_resize,
+            commands::terminal_close,
             commands::list_boards,
             commands::list_recipes,
             commands::identify_board,

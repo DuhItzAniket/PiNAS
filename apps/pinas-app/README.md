@@ -55,9 +55,11 @@ $env:NDK_HOME = "$env:ANDROID_HOME\ndk\28.2.13676358"
 cargo tauri android build --debug --apk --target aarch64
 ```
 
-## Status (Phase 0)
+## Status (Phase 1: Connect MVP)
 
 - App shell with sidebar (desktop) / bottom navigation (mobile), light & dark themes
-- Pages: **Devices** (demo data), **Recipes** (live compatibility per board), **Boards** (capability matrix), **About**
-- Typed IPC commands: `app_info`, `list_devices`, `list_boards`, `list_recipes`, `identify_board`
-- Next (Phase 1): real devices, SSH, discovery, terminal
+- **Devices**: real SQLite + OS keychain persistence, Connect / Disconnect / Remove actions, onboarding empty state
+- **4-step Add-Device Wizard**: board picker → flashed check → live USB/mDNS/hostname discovery → TOFU fingerprint check & Ed25519 key onboarding
+- **Device Detail**: live OS/hardware/network inventory, endpoint priority manager, Recipes compatibility view, redacted Activity audit log, and built-in **xterm.js** SSH terminal (`public/vendor/`)
+- **Boards & Recipes**: embedded capability matrix and compatibility filters
+- Next (Phase 2): telemetry dashboard, systemd services, `apt` packages, SFTP file browser, and `config.txt` editor

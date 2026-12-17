@@ -1,13 +1,19 @@
-//! `pinas`: headless PiNAS CLI.
-//!
-//! Phase 0 exposes the embedded board and recipe catalog. Phase 1 adds
-//! `add`, `list`, `connect`, `exec` and `shell`.
+//! `pinas`: headless PiNAS CLI sharing 100% of core behavior with the GUI.
 
-use clap::{Parser, Subcommand};
-use pinas_core::Catalog;
-use pinas_core::protocol::{Capability, Support};
+use anyhow::{Context, bail};
+use clap::{Parser, Subcommand, ValueEnum};
+use pinas_core::discovery::DiscoverOptions;
+use pinas_core::protocol::{AddDeviceRequest, Capability, ConnectionState, Endpoint, EndpointKind, Support};
 use pinas_core::recipes::Compatibility;
+use pinas_core::ssh::TerminalChunk;
+use pinas_core::store::{MemoryVault, SecretVault, Store, default_vault};
+use pinas_core::{Catalog, PiNasCore};
+use std::io::{BufRead, Write};
+use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 #[derive(Parser)]
 #[command(
@@ -16,8 +22,31 @@ use std::process::ExitCode;
     about = "PiNAS: control your Raspberry Pi without the command-line hassle"
 )]
 struct Cli {
+    /// Custom SQLite database path (defaults to the OS app data directory).
+    #[arg(long, global = true)]
+    db: Option<PathBuf>,
+    /// Use an in-memory secret vault instead of the OS keychain (for isolated testing).
+    #[arg(long, global = true)]
+    ephemeral: bool,
     #[command(subcommand)]
     command: Command,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum KindArg {
+    Usb,
+    Lan,
+    Ap,
+}
+
+impl From<KindArg> for EndpointKind {
+    fn from(v: KindArg) -> Self {
+        match v {
+            KindArg::Usb => EndpointKind::Usb,
+            KindArg::Lan => EndpointKind::Lan,
+            KindArg::Ap => EndpointKind::Ap,
+        }
+    }
 }
 
 #[derive(Subcommand)]
@@ -43,10 +72,108 @@ enum Command {
         #[arg(long)]
         script: Option<String>,
     },
+    /// Discover reachable Raspberry Pis (USB gadget, mDNS, hostname, optional /24 sweep).
+    Discover {
+        /// Optional hostname or IP to probe explicitly (e.g. RP).
+        #[arg(long)]
+        host: Option<String>,
+        /// Optional /24 prefix to sweep (e.g. 192.168.1).
+        #[arg(long)]
+        subnet: Option<String>,
+    },
+    /// Onboard a Raspberry Pi, swap password for a per-device SSH key, and save it.
+    Add {
+        /// Display name for this device.
+        #[arg(long)]
+        name: String,
+        /// Hostname or IP address.
+        #[arg(long)]
+        host: String,
+        /// SSH login username.
+        #[arg(long)]
+        user: String,
+        /// SSH port.
+        #[arg(long, default_value_t = 22)]
+        port: u16,
+        /// Connection type.
+        #[arg(long, value_enum, default_value_t = KindArg::Lan)]
+        kind: KindArg,
+        /// Optional board id (auto-detected from the Pi during onboarding if omitted).
+        #[arg(long)]
+        board: Option<String>,
+        /// Initial SSH password (prefer --password-stdin in scripts).
+        #[arg(long)]
+        password: Option<String>,
+        /// Read password from stdin.
+        #[arg(long)]
+        password_stdin: bool,
+        /// Store the password in the OS vault so sudo actions work without prompting.
+        #[arg(long)]
+        save_sudo: bool,
+        /// Automatically trust the probed SSH host key fingerprint (non-interactive).
+        #[arg(long)]
+        trust_host_key: bool,
+    },
+    /// List saved devices.
+    List,
+    /// Add another access endpoint (e.g. USB 10.55.0.1) to an existing device.
+    AddEndpoint {
+        /// Device name, hostname, or UUID.
+        device: String,
+        /// Hostname or IP address.
+        #[arg(long)]
+        host: String,
+        /// SSH port.
+        #[arg(long, default_value_t = 22)]
+        port: u16,
+        /// Connection type.
+        #[arg(long, value_enum)]
+        kind: KindArg,
+        /// Priority (lower is tried first).
+        #[arg(long)]
+        priority: i32,
+    },
+    /// Connect to a saved device and refresh its hardware/OS inventory.
+    Connect {
+        /// Device name, hostname, or UUID.
+        device: String,
+    },
+    /// Run a command on a saved device (with automatic endpoint failover).
+    Exec {
+        /// Device name, hostname, or UUID.
+        device: String,
+        /// Run as root via SFTP script upload + sudo -S (no PTY).
+        #[arg(long)]
+        sudo: bool,
+        /// Command to execute.
+        #[arg(trailing_var_arg = true, required = true)]
+        command: Vec<String>,
+    },
+    /// Open an interactive PTY shell to a saved device.
+    Shell {
+        /// Device name, hostname, or UUID.
+        device: String,
+    },
+    /// Remove a saved device and delete its stored secrets.
+    Remove {
+        /// Device name, hostname, or UUID.
+        device: String,
+    },
 }
 
-fn main() -> ExitCode {
+#[tokio::main]
+async fn main() -> ExitCode {
     let cli = Cli::parse();
+    match run(cli).await {
+        Ok(code) => code,
+        Err(err) => {
+            eprintln!("Error: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
     let cat = Catalog::builtin();
     match cli.command {
         Command::Boards => {
@@ -68,23 +195,23 @@ fn main() -> ExitCode {
                     if b.verified { "yes" } else { "" }
                 );
             }
-            ExitCode::SUCCESS
+            Ok(ExitCode::SUCCESS)
         }
         Command::Identify { model } => match cat.boards().identify(&model) {
             Some(b) => {
                 println!("{} ({})", b.name, b.id);
-                ExitCode::SUCCESS
+                Ok(ExitCode::SUCCESS)
             }
             None => {
                 eprintln!("Unknown board: {model:?}. PiNAS will fall back to generic capability probing.");
-                ExitCode::FAILURE
+                Ok(ExitCode::FAILURE)
             }
         },
         Command::Recipes { board } => {
             let board = match board.as_deref().map(|id| cat.boards().get(id).ok_or(id)) {
                 Some(Err(id)) => {
                     eprintln!("Unknown board id `{id}`. Run `pinas boards`.");
-                    return ExitCode::FAILURE;
+                    return Ok(ExitCode::FAILURE);
                 }
                 Some(Ok(b)) => Some(b),
                 None => None,
@@ -100,21 +227,21 @@ fn main() -> ExitCode {
                 };
                 println!("{:<22} v{:<7} {}{}", m.id, m.version, m.name, tag);
             }
-            ExitCode::SUCCESS
+            Ok(ExitCode::SUCCESS)
         }
         Command::Recipe { id, script } => {
             let Some(r) = cat.recipe(&id) else {
                 eprintln!("Unknown recipe `{id}`. Run `pinas recipes`.");
-                return ExitCode::FAILURE;
+                return Ok(ExitCode::FAILURE);
             };
             let m = &r.manifest;
             if let Some(step) = script {
                 let Some((_, s)) = m.steps.iter().find(|(n, _)| *n == step) else {
                     eprintln!("Unknown step `{step}` (check | apply | verify | rollback)");
-                    return ExitCode::FAILURE;
+                    return Ok(ExitCode::FAILURE);
                 };
                 print!("{}", r.scripts.get(s.script.as_str()).copied().unwrap_or_default());
-                return ExitCode::SUCCESS;
+                return Ok(ExitCode::SUCCESS);
             }
             println!("{} ({} v{})", m.recipe.name, m.recipe.id, m.recipe.version);
             println!("  {}", m.recipe.summary);
@@ -141,9 +268,223 @@ fn main() -> ExitCode {
             for (name, s) in m.steps.iter() {
                 println!("    {name:<9} {} (as {:?})", s.script, s.run_as);
             }
-            ExitCode::SUCCESS
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Discover { host, subnet } => {
+            let core = open_core(cli.db.as_deref(), cli.ephemeral)?;
+            let found = core
+                .discover_devices(DiscoverOptions {
+                    hostname: host,
+                    mdns_duration: Duration::from_millis(1200),
+                    tcp_timeout: Duration::from_millis(600),
+                    subnet_prefix: subnet,
+                })
+                .await;
+            if found.is_empty() {
+                println!("No reachable SSH devices found.");
+            } else {
+                println!("{:<12} {:<22} {:<6} {:<12} NAME", "KIND", "HOST", "PORT", "SOURCE");
+                for c in found {
+                    println!(
+                        "{:<12} {:<22} {:<6} {:<12} {}",
+                        format!("{:?}", c.kind).to_lowercase(),
+                        c.host,
+                        c.port,
+                        c.source,
+                        c.name.as_deref().unwrap_or("-")
+                    );
+                }
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Add {
+            name,
+            host,
+            user,
+            port,
+            kind,
+            board,
+            password,
+            password_stdin,
+            save_sudo,
+            trust_host_key,
+        } => {
+            let core = open_core(cli.db.as_deref(), cli.ephemeral)?;
+            let pw = if password_stdin {
+                let mut line = String::new();
+                std::io::stdin().lock().read_line(&mut line)?;
+                line.trim_end_matches(['\r', '\n']).to_owned()
+            } else if let Some(p) = password {
+                p
+            } else {
+                bail!("Provide --password or --password-stdin to onboard this Pi.");
+            };
+
+            let probe = core.probe_host(&host, port).await.map_err(|e| anyhow::anyhow!("{e}"))?;
+            if !trust_host_key {
+                print!(
+                    "Host {}:{} presented {} key fingerprint:\n  {}\nTrust this Pi? [y/N]: ",
+                    probe.host, probe.port, probe.algorithm, probe.sha256
+                );
+                std::io::stdout().flush()?;
+                let mut ans = String::new();
+                std::io::stdin().lock().read_line(&mut ans)?;
+                if !matches!(ans.trim().to_ascii_lowercase().as_str(), "y" | "yes") {
+                    bail!("Aborted: host key was not trusted.");
+                }
+            }
+
+            let dev = core
+                .onboard_device(AddDeviceRequest {
+                    name,
+                    board_id: board,
+                    host,
+                    port,
+                    endpoint_kind: kind.into(),
+                    username: user,
+                    password: Some(pw),
+                    save_sudo_password: save_sudo,
+                    expected_host_key: Some(probe.sha256),
+                })
+                .await
+                .map_err(|e| anyhow::anyhow!("{e}"))?;
+
+            println!("Onboarded {} ({})", dev.name, dev.id.0);
+            println!("  Board: {}", dev.board_name.as_deref().unwrap_or("Unknown"));
+            println!("  OS:    {}", dev.os.as_deref().unwrap_or("-"));
+            println!("  Key:   {}", dev.host_key.as_deref().unwrap_or("-"));
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::List => {
+            let core = open_core(cli.db.as_deref(), cli.ephemeral)?;
+            let list = core.list_devices().map_err(|e| anyhow::anyhow!("{e}"))?;
+            if list.is_empty() {
+                println!("No saved devices. Run `pinas add` to add your Pi.");
+                return Ok(ExitCode::SUCCESS);
+            }
+            for d in list {
+                let eps: Vec<_> = d
+                    .endpoints
+                    .iter()
+                    .map(|e| format!("{:?}:{}@p{}", e.kind, e.host, e.priority).to_lowercase())
+                    .collect();
+                println!(
+                    "{:<16} {:<24} {:<16} [{}]",
+                    d.name,
+                    d.board_name.as_deref().unwrap_or("-"),
+                    d.username,
+                    eps.join(", ")
+                );
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::AddEndpoint { device, host, port, kind, priority } => {
+            let core = open_core(cli.db.as_deref(), cli.ephemeral)?;
+            let d = core.resolve_device(&device).map_err(|e| anyhow::anyhow!("{e}"))?;
+            let updated = core
+                .add_endpoint(&d.id, Endpoint { kind: kind.into(), host, port, priority })
+                .map_err(|e| anyhow::anyhow!("{e}"))?;
+            println!("Endpoints for {}:", updated.name);
+            for ep in updated.endpoints {
+                println!("  [p{}] {:?} {}:{}", ep.priority, ep.kind, ep.host, ep.port);
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Connect { device } => {
+            let core = open_core(cli.db.as_deref(), cli.ephemeral)?;
+            let d = core.resolve_device(&device).map_err(|e| anyhow::anyhow!("{e}"))?;
+            let connected = core.connect_device(&d.id).await.map_err(|e| anyhow::anyhow!("{e}"))?;
+            let inv = core.collect_inventory(&d.id).await.map_err(|e| anyhow::anyhow!("{e}"))?;
+            if let ConnectionState::Connected { endpoint } = connected.state {
+                println!(
+                    "Connected to {} via {}:{} ({:?})",
+                    connected.name, endpoint.host, endpoint.port, endpoint.kind
+                );
+            }
+            println!(
+                "  Board: {} | OS: {} | Kernel: {} | RAM: {} MiB | Disk avail: {:.1}/{:.1} GiB",
+                inv.board_id.as_deref().unwrap_or("unknown"),
+                inv.os_pretty.as_deref().unwrap_or("-"),
+                inv.kernel,
+                inv.ram_total_mb,
+                inv.disk_root_avail_gb,
+                inv.disk_root_total_gb
+            );
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Exec { device, sudo, command } => {
+            let core = open_core(cli.db.as_deref(), cli.ephemeral)?;
+            let d = core.resolve_device(&device).map_err(|e| anyhow::anyhow!("{e}"))?;
+            let cmd = command.join(" ");
+            let out = if sudo {
+                let script = format!("#!/bin/bash\nset -e\n{cmd}\n");
+                core.exec_sudo(&d.id, &script, None).await.map_err(|e| anyhow::anyhow!("{e}"))?
+            } else {
+                core.exec(&d.id, &cmd).await.map_err(|e| anyhow::anyhow!("{e}"))?
+            };
+            print!("{}", out.stdout);
+            eprint!("{}", out.stderr);
+            Ok(if out.exit_code == 0 {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(u8::try_from(out.exit_code.clamp(1, 255)).unwrap_or(1))
+            })
+        }
+        Command::Shell { device } => {
+            let core = open_core(cli.db.as_deref(), cli.ephemeral)?;
+            let d = core.resolve_device(&device).map_err(|e| anyhow::anyhow!("{e}"))?;
+            let (sid, shell) =
+                core.open_terminal(&d.id, 100, 30).await.map_err(|e| anyhow::anyhow!("{e}"))?;
+            let mut rx = shell.take_output().context("shell output already taken")?;
+            let mut stdin = tokio::io::stdin();
+            let mut stdout = tokio::io::stdout();
+            let mut buf = [0u8; 1024];
+            loop {
+                tokio::select! {
+                    r = stdin.read(&mut buf) => {
+                        match r {
+                            Ok(0) => break,
+                            Ok(n) => {
+                                if shell.write(&buf[..n]).await.is_err() {
+                                    break;
+                                }
+                            }
+                            Err(_) => break,
+                        }
+                    }
+                    ev = rx.recv() => {
+                        match ev {
+                            Some(TerminalChunk::Data(data)) => {
+                                let _ = stdout.write_all(&data).await;
+                                let _ = stdout.flush().await;
+                            }
+                            Some(TerminalChunk::Closed(_)) | None => break,
+                        }
+                    }
+                }
+            }
+            let _ = core.terminal_close(&sid).await;
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Remove { device } => {
+            let core = open_core(cli.db.as_deref(), cli.ephemeral)?;
+            let d = core.resolve_device(&device).map_err(|e| anyhow::anyhow!("{e}"))?;
+            if core.delete_device(&d.id).await.map_err(|e| anyhow::anyhow!("{e}"))? {
+                println!("Removed {}.", d.name);
+            }
+            Ok(ExitCode::SUCCESS)
         }
     }
+}
+
+fn open_core(db_path: Option<&std::path::Path>, ephemeral: bool) -> anyhow::Result<PiNasCore> {
+    let store = match db_path {
+        Some(p) => Store::open(p).map_err(|e| anyhow::anyhow!("{e}"))?,
+        None => Store::open_default().map_err(|e| anyhow::anyhow!("{e}"))?,
+    };
+    let vault: Arc<dyn SecretVault> =
+        if ephemeral { Arc::new(MemoryVault::default()) } else { default_vault() };
+    Ok(PiNasCore::with_store_and_vault(store, vault))
 }
 
 fn mark(s: Support) -> &'static str {

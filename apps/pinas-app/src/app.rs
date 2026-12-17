@@ -1,39 +1,26 @@
 use crate::{ipc, pages, theme};
 use leptos::prelude::*;
+use pinas_protocol::DeviceId;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Page {
+pub enum Route {
     Devices,
+    AddDevice,
+    Device(DeviceId),
     Recipes,
     Boards,
     About,
 }
 
-impl Page {
-    const ALL: [Page; 4] = [Page::Devices, Page::Recipes, Page::Boards, Page::About];
-
-    fn label(self) -> &'static str {
-        match self {
-            Page::Devices => "Devices",
-            Page::Recipes => "Recipes",
-            Page::Boards => "Boards",
-            Page::About => "About",
-        }
-    }
-
-    fn icon(self) -> &'static str {
-        match self {
-            Page::Devices => "📟",
-            Page::Recipes => "🧩",
-            Page::Boards => "🥧",
-            Page::About => "ℹ️",
-        }
+impl Route {
+    fn is_devices_tab(self) -> bool {
+        matches!(self, Route::Devices | Route::AddDevice | Route::Device(_))
     }
 }
 
 #[component]
 pub fn App() -> impl IntoView {
-    let page = RwSignal::new(Page::Devices);
+    let route = RwSignal::new(Route::Devices);
     let theme = RwSignal::new(theme::initial());
     Effect::new(move |_| theme::apply(theme.get()));
 
@@ -47,21 +34,38 @@ pub fn App() -> impl IntoView {
                         <small>"Raspberry Pi control center"</small>
                     </div>
                 </div>
-                {Page::ALL
-                    .into_iter()
-                    .map(|p| {
-                        view! {
-                            <button
-                                class:active=move || page.get() == p
-                                on:click=move |_| page.set(p)
-                                title=p.label()
-                            >
-                                <span class="icon">{p.icon()}</span>
-                                <span>{p.label()}</span>
-                            </button>
-                        }
-                    })
-                    .collect_view()}
+                <button
+                    class:active=move || route.get().is_devices_tab()
+                    on:click=move |_| route.set(Route::Devices)
+                    title="Devices"
+                >
+                    <span class="icon">"📟"</span>
+                    <span>"Devices"</span>
+                </button>
+                <button
+                    class:active=move || route.get() == Route::Recipes
+                    on:click=move |_| route.set(Route::Recipes)
+                    title="Recipes"
+                >
+                    <span class="icon">"🧩"</span>
+                    <span>"Recipes"</span>
+                </button>
+                <button
+                    class:active=move || route.get() == Route::Boards
+                    on:click=move |_| route.set(Route::Boards)
+                    title="Boards"
+                >
+                    <span class="icon">"🥧"</span>
+                    <span>"Boards"</span>
+                </button>
+                <button
+                    class:active=move || route.get() == Route::About
+                    on:click=move |_| route.set(Route::About)
+                    title="About"
+                >
+                    <span class="icon">"ℹ️"</span>
+                    <span>"About"</span>
+                </button>
                 <div class="spacer"></div>
                 <button on:click=move |_| theme.update(|t| *t = t.toggled()) title="Toggle theme">
                     <span class="icon">
@@ -77,11 +81,13 @@ pub fn App() -> impl IntoView {
                         <code>"cargo tauri dev"</code>"."
                     </div>
                 })}
-                {move || match page.get() {
-                    Page::Devices => view! { <pages::Devices /> }.into_any(),
-                    Page::Recipes => view! { <pages::Recipes /> }.into_any(),
-                    Page::Boards => view! { <pages::Boards /> }.into_any(),
-                    Page::About => view! { <pages::About /> }.into_any(),
+                {move || match route.get() {
+                    Route::Devices => view! { <pages::Devices route=route /> }.into_any(),
+                    Route::AddDevice => view! { <pages::AddWizard route=route /> }.into_any(),
+                    Route::Device(id) => view! { <pages::DeviceDetail device_id=id route=route /> }.into_any(),
+                    Route::Recipes => view! { <pages::Recipes initial_board=None /> }.into_any(),
+                    Route::Boards => view! { <pages::Boards /> }.into_any(),
+                    Route::About => view! { <pages::About /> }.into_any(),
                 }}
             </main>
         </div>

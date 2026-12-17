@@ -132,6 +132,8 @@ body {
 .btn:hover { background: var(--brand-2); }
 .btn.ghost { background: transparent; color: var(--text); border: 1px solid var(--border); }
 .btn.ghost:hover { background: var(--surface-2); }
+.btn.danger { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 35%, var(--border)); }
+.btn.key-btn { min-height: 30px; padding: 0 10px; font-size: 12px; font-family: var(--mono); }
 .btn[disabled] { opacity: 0.5; cursor: not-allowed; }
 
 select, input {
@@ -139,6 +141,47 @@ select, input {
   background: var(--surface); border: 1px solid var(--border);
   border-radius: 10px; min-height: 38px; padding: 0 12px;
 }
+
+label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-weight: 600; color: var(--muted); }
+label.row { flex-direction: row; align-items: center; color: var(--text); font-weight: 500; }
+.form-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
+.form-row > label:first-child { flex: 1; min-width: 200px; }
+.form-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+
+.stepper { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+.step-pill {
+  all: unset; cursor: pointer; padding: 7px 14px; border-radius: 999px;
+  font-size: 13px; font-weight: 600; border: 1px solid var(--border);
+  background: var(--surface); color: var(--muted);
+}
+.step-pill.active { background: var(--brand); color: var(--brand-contrast); border-color: var(--brand); }
+.step-pill.done { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, var(--border)); }
+
+.choice-card {
+  all: unset; cursor: pointer; display: flex; flex-direction: column; gap: 4px;
+  padding: 14px 16px; border-radius: var(--radius-sm);
+  background: var(--surface-2); border: 2px solid transparent; text-align: left;
+}
+.choice-card:hover { border-color: var(--border); }
+.choice-card.selected { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 8%, var(--surface)); }
+
+.tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); margin-bottom: 18px; overflow-x: auto; }
+.tabs button {
+  all: unset; cursor: pointer; padding: 10px 16px; font-weight: 600; color: var(--muted);
+  border-bottom: 2px solid transparent; white-space: nowrap;
+}
+.tabs button:hover { color: var(--text); }
+.tabs button.active { color: var(--brand); border-bottom-color: var(--brand); }
+
+.bar { height: 10px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.bar-fill { height: 100%; background: var(--brand); border-radius: 999px; }
+
+.term-box {
+  height: 440px; min-height: 280px; width: 100%;
+  background: #121015; border-radius: var(--radius-sm); padding: 8px; overflow: hidden;
+}
+
+.empty-state { align-items: center; text-align: center; padding: 42px 24px; max-width: 520px; margin: 24px auto; }
 
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }

@@ -1,7 +1,4 @@
-//! Typed bridge to the Tauri backend.
-//!
-//! Payload types come from `pinas-protocol`, the same crate the backend uses,
-//! so both sides always agree on the schema.
+//! Typed bridge to the Tauri backend + `pinasTerm` (xterm.js) JS interop.
 
 use pinas_protocol::{ErrorInfo, ErrorKind};
 use serde::Serialize;
@@ -12,6 +9,15 @@ use wasm_bindgen::prelude::*;
 extern "C" {
     #[wasm_bindgen(catch, js_namespace = ["window", "__TAURI__", "core"], js_name = invoke)]
     async fn tauri_invoke(cmd: &str, args: JsValue) -> Result<JsValue, JsValue>;
+
+    #[wasm_bindgen(js_namespace = ["window", "pinasTerm"], js_name = mount)]
+    pub async fn term_mount(element_id: &str, device_id: &str) -> JsValue;
+
+    #[wasm_bindgen(js_namespace = ["window", "pinasTerm"], js_name = unmount)]
+    pub async fn term_unmount() -> JsValue;
+
+    #[wasm_bindgen(js_namespace = ["window", "pinasTerm"], js_name = sendText)]
+    pub fn term_send_text(text: &str);
 }
 
 /// True when running inside the Tauri shell (false in a plain browser via `trunk serve`).
