@@ -264,6 +264,120 @@ pub struct ErrorInfo {
     pub hint: Option<String>,
 }
 
+impl ErrorInfo {
+    /// Convenience constructor.
+    pub fn new(kind: ErrorKind, message: impl Into<String>, hint: Option<&str>) -> Self {
+        Self { kind, message: message.into(), hint: hint.map(str::to_owned) }
+    }
+}
+
+impl fmt::Display for ErrorInfo {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message)?;
+        if let Some(h) = &self.hint {
+            write!(f, " ({h})")?;
+        }
+        Ok(())
+    }
+}
+
+// ───────────────────────── IPC payloads (UI ⇄ backend) ─────────────────────────
+
+/// Basic information about the running app.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AppInfo {
+    /// App version (SemVer).
+    pub version: String,
+    /// Operating system the app runs on (`windows`, `macos`, `linux`, `android`, `ios`).
+    pub platform: String,
+    /// CPU architecture of the client.
+    pub arch: String,
+}
+
+/// One capability and its support level.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CapabilitySupport {
+    /// Capability.
+    pub capability: Capability,
+    /// Support level.
+    pub support: Support,
+}
+
+/// Board as shown in the UI.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BoardSummary {
+    /// Board id, e.g. `pi-zero-2-w`.
+    pub id: String,
+    /// Display name.
+    pub name: String,
+    /// Supported architectures.
+    pub arch: Vec<Arch>,
+    /// RAM variants (MiB).
+    pub ram_mb: Vec<u32>,
+    /// Capability matrix.
+    pub capabilities: Vec<CapabilitySupport>,
+    /// Verified on real hardware.
+    pub verified: bool,
+}
+
+/// Compatibility verdict for a recipe on a board.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CompatLevel {
+    /// All requirements met.
+    Compatible,
+    /// Depends on the variant; the device will be probed.
+    Uncertain,
+    /// Not possible on this board.
+    Incompatible,
+}
+
+/// Recipe as shown in the UI.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecipeSummary {
+    /// Recipe id.
+    pub id: String,
+    /// Display name.
+    pub name: String,
+    /// Recipe version.
+    pub version: String,
+    /// Category (`network`, `storage`, ...).
+    pub category: String,
+    /// One-line description.
+    pub summary: String,
+    /// Whether a reboot is needed afterwards.
+    pub reboot_required: bool,
+    /// Whether the change may drop the current connection (auto-rollback armed).
+    pub high_connection_risk: bool,
+    /// Compatibility with the selected board, if one was given.
+    pub compat: Option<CompatLevel>,
+    /// Human-readable reasons for `Uncertain` / `Incompatible`.
+    pub reasons: Vec<String>,
+}
+
+/// Device as shown in the device list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeviceSummary {
+    /// Device id.
+    pub id: DeviceId,
+    /// User-chosen name.
+    pub name: String,
+    /// Resolved board id, if known.
+    pub board_id: Option<String>,
+    /// Board display name, if known.
+    pub board_name: Option<String>,
+    /// Pi hostname.
+    pub hostname: String,
+    /// OS description, e.g. `Debian 13 (trixie)`.
+    pub os: Option<String>,
+    /// Current connection state.
+    pub state: ConnectionState,
+    /// Known endpoints, best first.
+    pub endpoints: Vec<Endpoint>,
+    /// True for placeholder data shown before real device management lands (Phase 1).
+    pub demo: bool,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

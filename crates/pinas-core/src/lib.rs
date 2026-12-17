@@ -14,7 +14,8 @@ pub use pinas_ssh as ssh;
 pub use pinas_store as store;
 
 use pinas_boards::{Board, BoardDb};
-use pinas_recipes::{Compatibility, Recipe};
+use pinas_protocol::{BoardSummary, CapabilitySupport, CompatLevel, RecipeSummary};
+use pinas_recipes::{Compatibility, Reboot, Recipe, Risk};
 
 /// Built-in boards and recipes.
 #[derive(Debug, Clone, Copy)]
@@ -54,11 +55,76 @@ impl Catalog {
     pub fn recipes_for(&self, board: &Board) -> Vec<(&'static Recipe, Compatibility)> {
         self.recipes.iter().map(|r| (r, pinas_recipes::check_board(&r.manifest, board))).collect()
     }
+
+    /// UI summaries of all boards.
+    pub fn board_summaries(&self) -> Vec<BoardSummary> {
+        self.boards.all().iter().map(board_summary).collect()
+    }
+
+    /// UI summaries of all recipes, with compatibility if `board` is given.
+    pub fn recipe_summaries(&self, board: Option<&Board>) -> Vec<RecipeSummary> {
+        self.recipes
+            .iter()
+            .map(|r| recipe_summary(r, board.map(|b| pinas_recipes::check_board(&r.manifest, b))))
+            .collect()
+    }
+}
+
+/// Convert a [`Board`] into its UI representation.
+pub fn board_summary(b: &Board) -> BoardSummary {
+    BoardSummary {
+        id: b.id.clone(),
+        name: b.name.clone(),
+        arch: b.arch.clone(),
+        ram_mb: b.ram_mb.clone(),
+        capabilities: pinas_protocol::Capability::ALL
+            .into_iter()
+            .map(|capability| CapabilitySupport { capability, support: b.supports(capability) })
+            .collect(),
+        verified: b.verified,
+    }
+}
+
+/// Convert a [`Recipe`] (and optional compatibility verdict) into its UI representation.
+pub fn recipe_summary(r: &Recipe, compat: Option<Compatibility>) -> RecipeSummary {
+    let m = &r.manifest.recipe;
+    let (compat, reasons) = match compat {
+        None => (None, vec![]),
+        Some(Compatibility::Compatible) => (Some(CompatLevel::Compatible), vec![]),
+        Some(Compatibility::Uncertain(w)) => (Some(CompatLevel::Uncertain), w),
+        Some(Compatibility::Incompatible(w)) => (Some(CompatLevel::Incompatible), w),
+    };
+    RecipeSummary {
+        id: m.id.clone(),
+        name: m.name.clone(),
+        version: m.version.clone(),
+        category: format!("{:?}", m.category).to_lowercase(),
+        summary: m.summary.clone(),
+        reboot_required: m.reboot == Reboot::Required,
+        high_connection_risk: m.connection_risk == Risk::High,
+        compat,
+        reasons,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn summaries() {
+        let cat = Catalog::builtin();
+        let boards = cat.board_summaries();
+        let z2w = boards.iter().find(|b| b.id == "pi-zero-2-w").unwrap();
+        assert_eq!(z2w.capabilities.len(), pinas_protocol::Capability::ALL.len());
+        let pi3 = cat.boards().get("pi-3-b").unwrap();
+        let recipes = cat.recipe_summaries(Some(pi3));
+        let usb = recipes.iter().find(|r| r.id == "usb-gadget-ethernet").unwrap();
+        assert_eq!(usb.compat, Some(CompatLevel::Incompatible));
+        assert!(!usb.reasons.is_empty());
+        assert!(usb.reboot_required);
+        assert!(cat.recipe_summaries(None).iter().all(|r| r.compat.is_none()));
+    }
 
     #[test]
     fn zero_2_w_gets_all_builtin_recipes() {
