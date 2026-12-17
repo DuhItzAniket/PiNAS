@@ -1,10 +1,15 @@
 //! PiNAS core.
 //!
 //! The only crate that composes adapters (see the dependency rules in
-//! `docs/ARCHITECTURE.md` §5). Phase 1 adds `DeviceManager`, `SessionPool` and
-//! `JobRunner`; Phase 3 adds the recipe executor. For now it exposes the
-//! [`Catalog`]: which recipes a given board can run.
+//! `docs/ARCHITECTURE.md` §5): device management, multi-endpoint `SessionPool`,
+//! live inventory, secret redaction, and the embedded board/recipe catalog.
 
+pub mod inventory;
+pub mod manager;
+pub mod redact;
+pub mod session_pool;
+
+pub use manager::PiNasCore;
 pub use pinas_agent as agent;
 pub use pinas_boards as boards;
 pub use pinas_discovery as discovery;

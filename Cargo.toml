@@ -7,7 +7,7 @@ exclude = ["apps/pinas-app"]
 [workspace.package]
 version = "0.0.1"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.89"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/DuhItzAniket/PiNAS"
 homepage = "https://github.com/DuhItzAniket/PiNAS"
@@ -21,6 +21,21 @@ toml = "1"
 thiserror = "2"
 uuid = { version = "1", features = ["serde"] }
 clap = { version = "4", features = ["derive"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "sync", "io-util", "macros"] }
+russh = { version = "0.66", default-features = false, features = ["ring", "flate2", "cipher-aes-ctr", "cipher-aes-gcm", "kex-dh", "kex-ecdh", "kex-mlkem", "key-ecdsa", "key-rsa", "key-encryption"] }
+russh-sftp = "4"
+ssh-key = { version = "0.7", features = ["ed25519", "rand_core"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
+keyring = "4"
+mdns-sd = "0.23"
+directories = "6"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+anyhow = "1"
+jiff = "1"
+rand = "0.10"
+zeroize = { version = "1", features = ["derive"] }
+base64 = "0.22"
 
 pinas-protocol = { path = "crates/pinas-protocol" }
 pinas-boards = { path = "crates/pinas-boards" }

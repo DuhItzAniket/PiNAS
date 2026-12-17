@@ -17,5 +17,18 @@ pinas-ssh.workspace = true
 pinas-discovery.workspace = true
 pinas-agent.workspace = true
 
+tokio.workspace = true
+tracing.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+zeroize.workspace = true
+uuid = { workspace = true, features = ["v4"] }
+
+[dev-dependencies]
+rand.workspace = true
+russh = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net"] }
+
 [lints]
 workspace = true

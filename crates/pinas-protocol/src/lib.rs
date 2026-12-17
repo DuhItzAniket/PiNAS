@@ -376,6 +376,184 @@ pub struct DeviceSummary {
     pub endpoints: Vec<Endpoint>,
     /// True for placeholder data shown before real device management lands (Phase 1).
     pub demo: bool,
+    /// SSH login username.
+    #[serde(default)]
+    pub username: String,
+    /// RFC3339 timestamp of the last successful contact.
+    #[serde(default)]
+    pub last_seen: Option<String>,
+    /// Trusted SHA256 host key fingerprint.
+    #[serde(default)]
+    pub host_key: Option<String>,
+    /// Whether a sudo password is saved in the secret vault.
+    #[serde(default)]
+    pub sudo_saved: bool,
+}
+
+/// How PiNAS authenticates to a device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AuthMethod {
+    /// Per-device ed25519 SSH key stored in the vault.
+    Key,
+    /// Password authentication.
+    Password,
+}
+
+/// Result of probing an SSH host's identity key (TOFU).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProbeHostResult {
+    /// Hostname or IP that was probed.
+    pub host: String,
+    /// SSH port.
+    pub port: u16,
+    /// Key algorithm (e.g. `ssh-ed25519`).
+    pub algorithm: String,
+    /// SHA256 fingerprint (e.g. `SHA256:...`).
+    pub sha256: String,
+}
+
+/// A network interface reported by device inventory.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NetInterface {
+    /// Interface name (e.g. `wlan0`, `usb0`, `uap0`).
+    pub name: String,
+    /// Primary IPv4 address if assigned.
+    pub ipv4: Option<String>,
+    /// Link/operational state (e.g. `UP`, `DOWN`).
+    pub state: String,
+}
+
+/// Hardware and OS inventory collected from a Pi.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DeviceInventory {
+    /// Raw `/proc/device-tree/model` string.
+    pub model: Option<String>,
+    /// Matched board id from `pinas-boards`, if known.
+    pub board_id: Option<String>,
+    /// Reported hostname.
+    pub hostname: String,
+    /// Pretty OS name (e.g. `Debian GNU/Linux 13 (trixie)`).
+    pub os_pretty: Option<String>,
+    /// Debian major version if Debian-based (e.g. `13`).
+    pub debian_version: Option<u32>,
+    /// Kernel release (`uname -r`).
+    pub kernel: String,
+    /// CPU architecture.
+    pub arch: Option<Arch>,
+    /// Total RAM in MiB.
+    pub ram_total_mb: u64,
+    /// Root filesystem total size in GiB.
+    pub disk_root_total_gb: f64,
+    /// Root filesystem available size in GiB.
+    pub disk_root_avail_gb: f64,
+    /// Network interfaces.
+    pub interfaces: Vec<NetInterface>,
+}
+
+/// A candidate Pi found during discovery.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DiscoveredCandidate {
+    /// Hostname or IP address.
+    pub host: String,
+    /// SSH port (default 22).
+    pub port: u16,
+    /// Link kind (`usb`, `lan`, `ap`, `remote`).
+    pub kind: EndpointKind,
+    /// How it was discovered (`usb_gadget`, `mdns`, `hostname`, `ap`, `sweep`).
+    pub source: String,
+    /// Advertised or resolved name, if any.
+    pub name: Option<String>,
+    /// Whether TCP port 22 responded.
+    pub reachable: bool,
+}
+
+/// Request from the onboarding wizard (or CLI) to add a device.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AddDeviceRequest {
+    /// Display name chosen by the user.
+    pub name: String,
+    /// Board id chosen in the wizard, if any (refined by live inventory).
+    pub board_id: Option<String>,
+    /// Hostname or IP address.
+    pub host: String,
+    /// SSH port.
+    #[serde(default = "default_ssh_port")]
+    pub port: u16,
+    /// Endpoint kind.
+    pub endpoint_kind: EndpointKind,
+    /// SSH username.
+    pub username: String,
+    /// Login password for initial onboarding (not logged).
+    pub password: Option<String>,
+    /// Whether to save the password in the OS keychain for `sudo`.
+    pub save_sudo_password: bool,
+    /// Trusted host-key SHA256 fingerprint confirmed by the user (TOFU).
+    pub expected_host_key: Option<String>,
+}
+
+impl fmt::Debug for AddDeviceRequest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AddDeviceRequest")
+            .field("name", &self.name)
+            .field("board_id", &self.board_id)
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("endpoint_kind", &self.endpoint_kind)
+            .field("username", &self.username)
+            .field("password", &self.password.as_ref().map(|_| "[REDACTED]"))
+            .field("save_sudo_password", &self.save_sudo_password)
+            .field("expected_host_key", &self.expected_host_key)
+            .finish()
+    }
+}
+
+/// Output of a remote command execution.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExecOutput {
+    /// Process exit status.
+    pub exit_code: i32,
+    /// Standard output (redacted).
+    pub stdout: String,
+    /// Standard error (redacted).
+    pub stderr: String,
+}
+
+/// One entry in the local audit log.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuditEntry {
+    /// Auto-incrementing row id.
+    pub id: i64,
+    /// Associated device, if any.
+    pub device_id: Option<DeviceId>,
+    /// Short action identifier (e.g. `onboard`, `exec`, `exec_sudo`, `connect`).
+    pub action: String,
+    /// Redacted command or description.
+    pub command: String,
+    /// Exit status if applicable.
+    pub exit_code: Option<i32>,
+    /// RFC3339 timestamp.
+    pub created_at: String,
+}
+
+/// Streamed event emitted from an active PTY terminal session.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum TerminalEvent {
+    /// UTF-8 (lossy) output chunk from the remote shell.
+    Data {
+        /// Terminal session id.
+        session_id: String,
+        /// Terminal output bytes (UTF-8).
+        data: String,
+    },
+    /// Remote shell closed.
+    Closed {
+        /// Terminal session id.
+        session_id: String,
+        /// Exit code if reported.
+        exit_code: Option<i32>,
+    },
 }
 
 #[cfg(test)]

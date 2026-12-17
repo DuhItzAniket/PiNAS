@@ -1,12 +1,19 @@
-//! PiNAS SSH transport.
+//! PiNAS SSH/SFTP/PTY transport.
 //!
-//! Phase 1 implements the transport with `russh` + `russh-sftp`. This module
-//! already contains the command-building rules that the transport must follow,
-//! because they're security-relevant and easy to test in isolation:
+//! Built on pure-Rust [`russh`] + [`russh_sftp`] (no OpenSSL or libssh2) so
+//! desktop, Android, and iOS cross-compile cleanly.
 //!
-//! - privileged scripts run as `sudo -S -p '' bash <file>` **without a PTY**, with
-//!   the password written to stdin (a PTY would echo it into the output stream);
-//! - every interpolated value is single-quoted with [`shell_quote`].
+//! Security rules enforced here:
+//! - Host keys are verified against trusted SHA256 fingerprints (`HostKeyPolicy`).
+//! - Privileged scripts run as `sudo -S -p '' bash <file>` **without a PTY**,
+//!   with the password written to stdin (a PTY would echo it into output).
+//! - Every interpolated argument is single-quoted with [`shell_quote`].
+
+pub mod client;
+pub mod keys;
+
+pub use client::{Auth, HostKeyPolicy, PtyShell, SshError, SshSession, TerminalChunk, probe_host_key};
+pub use keys::{GeneratedKeypair, generate_ed25519_keypair};
 
 use pinas_protocol::Endpoint;
 
