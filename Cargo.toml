@@ -36,6 +36,7 @@ jiff = "1"
 rand = "0.10"
 zeroize = { version = "1", features = ["derive"] }
 base64 = "0.22"
+qrcodegen = "1.8"
 
 pinas-protocol = { path = "crates/pinas-protocol" }
 pinas-boards = { path = "crates/pinas-boards" }

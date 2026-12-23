@@ -78,6 +78,13 @@ pub fn run() {
             commands::set_timezone,
             commands::set_wifi_country,
             commands::change_user_password,
+            commands::recipe_detail,
+            commands::check_recipe,
+            commands::run_recipe,
+            commands::network_overview,
+            commands::wifi_scan,
+            commands::wifi_connect,
+            commands::wifi_forget,
         ])
         .run(tauri::generate_context!())
         .expect("error while running PiNAS");

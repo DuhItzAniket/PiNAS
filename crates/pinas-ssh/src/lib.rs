@@ -45,6 +45,12 @@ pub fn sudo_script_command(script_path: &str) -> String {
     format!("sudo -S -p '' bash {}", shell_quote(script_path))
 }
 
+/// Command line to run an uploaded script as root without prompting (fails fast
+/// if `NOPASSWD` is not configured instead of hanging on stdin).
+pub fn sudo_noninteractive_command(script_path: &str) -> String {
+    format!("sudo -n bash {}", shell_quote(script_path))
+}
+
 /// Command line to run an uploaded script as the login user.
 pub fn user_script_command(script_path: &str) -> String {
     format!("bash {}", shell_quote(script_path))

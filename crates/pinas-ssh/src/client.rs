@@ -1,6 +1,6 @@
 //! Pure-Rust SSH/SFTP/PTY client powered by `russh`.
 
-use crate::{SshTarget, job_script_path, shell_quote, sudo_script_command};
+use crate::{SshTarget, job_script_path, shell_quote, sudo_noninteractive_command, sudo_script_command};
 use pinas_protocol::{ExecOutput, FileEntry, ProbeHostResult};
 use russh::keys::{HashAlg, PrivateKeyWithHashAlg, PublicKeyOrCertificate, decode_secret_key};
 use russh::{ChannelMsg, Disconnect, client};
@@ -303,7 +303,11 @@ impl SshSession {
             return Err(err);
         }
 
-        let cmd = sudo_script_command(&remote_path);
+        let cmd = if sudo_password.is_some() {
+            sudo_script_command(&remote_path)
+        } else {
+            sudo_noninteractive_command(&remote_path)
+        };
         let stdin_payload = sudo_password.map(|pw| Zeroizing::new(format!("{pw}\n")));
         let res = self.exec_with_stdin(&cmd, stdin_payload.as_ref().map(|z| z.as_bytes()), timeout).await;
 

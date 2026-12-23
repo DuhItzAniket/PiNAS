@@ -7,6 +7,8 @@
 pub mod control;
 pub mod inventory;
 pub mod manager;
+pub mod network;
+pub mod recipe_engine;
 pub mod redact;
 pub mod session_pool;
 

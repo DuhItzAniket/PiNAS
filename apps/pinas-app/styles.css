@@ -204,6 +204,8 @@ label.row { flex-direction: row; align-items: center; color: var(--text); font-w
   background: color-mix(in srgb, var(--warn) 12%, var(--surface));
   border-color: color-mix(in srgb, var(--warn) 40%, var(--border));
 }
+.qr-box { width: 148px; height: 148px; flex: none; padding: 6px; background: #fff; border-radius: var(--radius-sm); border: 1px solid var(--border); }
+.qr-svg { width: 100%; height: 100%; display: block; }
 
 .term-box {
   height: 440px; min-height: 280px; width: 100%;

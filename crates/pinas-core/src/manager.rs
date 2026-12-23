@@ -8,14 +8,25 @@ use crate::control::{
     validate_package_name, validate_timezone, validate_unit_name, validate_wifi_country,
 };
 use crate::inventory::{INVENTORY_SCRIPT, parse_inventory_json};
+use crate::network::{
+    build_hotspot_info, parse_ip_brief, parse_iw_stations, parse_wifi_profiles, parse_wifi_scan,
+};
+use crate::recipe_engine::{
+    build_arm_watchdog_script, build_disarm_watchdog_script, build_env_exports, build_recipe_detail,
+    build_snapshot_script, wrap_step_script,
+};
 use crate::redact::SecretRedactor;
 use crate::session_pool::{ConnectParams, SessionPool, map_ssh_err};
 use pinas_discovery::{DiscoverOptions, discover};
 use pinas_protocol::{
     AddDeviceRequest, AuditEntry, AuthMethod, BootConfig, DeviceId, DeviceInventory, DeviceSummary,
-    DiscoveredCandidate, Endpoint, ErrorInfo, ErrorKind, ExecOutput, FileEntry, LogQuery, PackageSummary,
-    PowerAction, ProbeHostResult, RecommendedApp, ServiceAction, ServiceInfo, SystemSettings,
-    TelemetrySnapshot,
+    DiscoveredCandidate, Endpoint, ErrorInfo, ErrorKind, ExecOutput, FileEntry, JobEvent, LogQuery,
+    NetworkOverview, PackageSummary, PowerAction, ProbeHostResult, RecipeAction, RecipeCheckResult,
+    RecipeCheckState, RecipeDetail, RecipeRunOutcome, RecipeRunRequest, RecommendedApp, ServiceAction,
+    ServiceInfo, SystemSettings, TelemetrySnapshot, WifiNetwork,
+};
+use pinas_recipes::{
+    ParamType, Risk, RunAs, parse_output_line, resolve_endpoints, validate_and_resolve_params,
 };
 use pinas_ssh::{
     Auth, HostKeyPolicy, PtyShell, SshSession, SshTarget, generate_ed25519_keypair, probe_host_key,
@@ -860,8 +871,9 @@ impl PiNasCore {
 h=$(hostnamectl --static 2>/dev/null || hostname)
 tz=$(timedatectl show -p Timezone --value 2>/dev/null || cat /etc/timezone 2>/dev/null || echo UTC)
 cc=""
-if command -v iw >/dev/null 2>&1; then
-  cc=$(iw reg get 2>/dev/null | awk '/^country /{sub(/:.*/,"",$2); if($2!="00"){print $2; exit}}')
+IW_BIN=$(command -v iw 2>/dev/null || ([ -x /usr/sbin/iw ] && echo /usr/sbin/iw) || ([ -x /sbin/iw ] && echo /sbin/iw) || true)
+if [ -n "$IW_BIN" ]; then
+  cc=$("$IW_BIN" reg get 2>/dev/null | awk '/^country /{sub(/:.*/,"",$2); if($2!="00"){print $2; exit}}')
 fi
 if [ -z "$cc" ] && [ -r /boot/firmware/cmdline.txt ]; then
   cc=$(grep -oE 'cfg80211\.ieee80211_regdom=[A-Z]{2}' /boot/firmware/cmdline.txt | head -n1 | cut -d= -f2)
@@ -934,7 +946,8 @@ printf '%s\n%s\n%s\n' "$h" "$tz" "$cc"
              if command -v raspi-config >/dev/null 2>&1; then\n\
                raspi-config nonint do_wifi_country {code_q}\n\
              else\n\
-               iw reg set {code_q}\n\
+               IW_BIN=$(command -v iw 2>/dev/null || echo /usr/sbin/iw)\n\
+               \"$IW_BIN\" reg set {code_q}\n\
              fi\n"
         );
         let out = self.exec_sudo(id, &script, None).await?;
@@ -991,6 +1004,405 @@ printf '%s\n%s\n%s\n' "$h" "$tz" "$cc"
         }
         if cred.sudo_password_stored {
             let _ = self.vault.set(&SecretRef::for_device(id, "sudo-pw"), new_password.as_bytes());
+        }
+        Ok(())
+    }
+
+    // ───────────────────────── Phase 3: Recipes & Network ─────────────────────────
+
+    /// Return full recipe details (parameters, defaults resolved for `hostname`, snapshot/watchdog flags).
+    pub fn recipe_detail(
+        &self,
+        recipe_id: &str,
+        board_id: Option<&str>,
+        hostname: &str,
+    ) -> Result<RecipeDetail, ErrorInfo> {
+        let recipe = self.catalog.recipe(recipe_id).ok_or_else(|| {
+            ErrorInfo::new(ErrorKind::InvalidInput, format!("Unknown recipe `{recipe_id}`."), None)
+        })?;
+        let board = board_id.and_then(|id| self.catalog.boards().get(id));
+        Ok(build_recipe_detail(recipe, board, hostname))
+    }
+
+    /// Run a recipe's `check.sh` on `id` and classify exit code `0`/`1`/`2`.
+    pub async fn check_recipe(&self, id: &DeviceId, recipe_id: &str) -> Result<RecipeCheckResult, ErrorInfo> {
+        let recipe = self.catalog.recipe(recipe_id).ok_or_else(|| {
+            ErrorInfo::new(ErrorKind::InvalidInput, format!("Unknown recipe `{recipe_id}`."), None)
+        })?;
+        let cred = self.store.get_credential(id).map_err(map_store_err)?.ok_or_else(|| {
+            ErrorInfo::new(ErrorKind::InvalidInput, "No credentials stored for device.", None)
+        })?;
+        let run_id = format!("chk-{}", Uuid::new_v4().simple());
+        let env = build_env_exports(recipe, &run_id, &cred.username, &std::collections::BTreeMap::new());
+        let body = recipe.scripts.get("scripts/check.sh").copied().unwrap_or("#!/bin/bash\nexit 1\n");
+        let wrapped = wrap_step_script(&env, body, &run_id);
+        let out = self.run_recipe_script(id, &wrapped, recipe.manifest.steps.check.run_as).await?;
+        let state = match out.exit_code {
+            0 => RecipeCheckState::Applied,
+            2 => RecipeCheckState::NotApplicable,
+            _ => RecipeCheckState::NotApplied,
+        };
+        let message = format!("{} {}", out.stdout.trim(), out.stderr.trim()).trim().to_owned();
+        Ok(RecipeCheckResult { recipe_id: recipe_id.to_owned(), state, message })
+    }
+
+    /// Execute a recipe lifecycle (`Apply` with snapshot/watchdog/verify/auto-rollback, or `Rollback`).
+    pub async fn run_recipe(
+        &self,
+        id: &DeviceId,
+        req: RecipeRunRequest,
+    ) -> Result<RecipeRunOutcome, ErrorInfo> {
+        let recipe = self.catalog.recipe(&req.recipe_id).ok_or_else(|| {
+            ErrorInfo::new(ErrorKind::InvalidInput, format!("Unknown recipe `{}`.", req.recipe_id), None)
+        })?;
+        let dev = self
+            .store
+            .get_device(id)
+            .map_err(map_store_err)?
+            .ok_or_else(|| ErrorInfo::new(ErrorKind::InvalidInput, "Device not found.", None))?;
+        let cred = self.store.get_credential(id).map_err(map_store_err)?.ok_or_else(|| {
+            ErrorInfo::new(ErrorKind::InvalidInput, "No credentials stored for device.", None)
+        })?;
+
+        // Immediately register any secret parameter values so they can never leak into logs/audit.
+        for (k, spec) in &recipe.manifest.params {
+            if spec.kind == ParamType::Secret
+                && let Some(val) = req.params.get(k)
+                && !val.is_empty()
+            {
+                self.redactor.register(val);
+            }
+        }
+
+        let run_id = Uuid::new_v4().simple().to_string();
+        let mut events = Vec::new();
+        let push_output = |events: &mut Vec<JobEvent>, redactor: &SecretRedactor, text: &str| {
+            for line in text.lines() {
+                if !line.trim().is_empty() {
+                    events.push(parse_output_line(&redactor.scrub(line)));
+                }
+            }
+        };
+
+        if req.action == RecipeAction::Rollback {
+            let env = build_env_exports(recipe, &run_id, &cred.username, &req.params);
+            let body = recipe.scripts.get("scripts/rollback.sh").copied().unwrap_or("#!/bin/bash\nexit 0\n");
+            let wrapped = wrap_step_script(&env, body, &run_id);
+            let out = self.run_recipe_script(id, &wrapped, recipe.manifest.steps.rollback.run_as).await?;
+            push_output(&mut events, &self.redactor, &out.stdout);
+            push_output(&mut events, &self.redactor, &out.stderr);
+            let ok = out.exit_code == 0;
+            self.audit(Some(id), "recipe_rollback", &req.recipe_id, Some(out.exit_code));
+            events.push(JobEvent::Finished { ok });
+            return Ok(RecipeRunOutcome {
+                run_id,
+                recipe_id: req.recipe_id,
+                action: RecipeAction::Rollback,
+                ok,
+                rolled_back: false,
+                reboot_required: false,
+                events,
+                registered_endpoints: Vec::new(),
+                summary: if ok { "Recipe rolled back." } else { "Rollback reported an error." }.into(),
+            });
+        }
+
+        let resolved = validate_and_resolve_params(&recipe.manifest, &dev.hostname, &req.params)
+            .map_err(|e| ErrorInfo::new(ErrorKind::InvalidInput, e, None))?;
+        let env = build_env_exports(recipe, &run_id, &cred.username, &resolved);
+
+        // 1. Snapshot declared files & NM connections before making changes.
+        if !recipe.manifest.snapshot.is_empty() {
+            events.push(JobEvent::Progress { percent: 5, message: "Creating rollback snapshot…".into() });
+            let snap_out = self.exec_sudo(id, &build_snapshot_script(recipe, &run_id), None).await?;
+            if snap_out.exit_code != 0 {
+                return Err(ErrorInfo::new(
+                    ErrorKind::CommandFailed,
+                    format!("Snapshot failed: {}", snap_out.stderr.trim()),
+                    None,
+                ));
+            }
+        }
+
+        // 2. Arm on-Pi watchdog timer when connection_risk = high.
+        let watchdog = recipe.manifest.recipe.connection_risk == Risk::High;
+        if watchdog {
+            events.push(JobEvent::Progress {
+                percent: 10,
+                message: "Arming 3-minute auto-rollback safety watchdog…".into(),
+            });
+            let wd_out = self.exec_sudo(id, &build_arm_watchdog_script(recipe, &run_id), None).await?;
+            if wd_out.exit_code != 0 {
+                events.push(JobEvent::Warn {
+                    message: format!("Could not arm watchdog timer: {}", wd_out.stderr.trim()),
+                });
+            }
+        }
+
+        // 3. Apply.
+        let apply_body = recipe.scripts.get("scripts/apply.sh").copied().unwrap_or("#!/bin/bash\nexit 1\n");
+        let apply_out = self
+            .run_recipe_script(
+                id,
+                &wrap_step_script(&env, apply_body, &run_id),
+                recipe.manifest.steps.apply.run_as,
+            )
+            .await;
+
+        let mut rolled_back = false;
+        let mut ok = false;
+        let summary;
+
+        match apply_out {
+            Ok(out) => {
+                push_output(&mut events, &self.redactor, &out.stdout);
+                push_output(&mut events, &self.redactor, &out.stderr);
+                if out.exit_code == 0 {
+                    // 4. Verify.
+                    let verify_body =
+                        recipe.scripts.get("scripts/verify.sh").copied().unwrap_or("#!/bin/bash\nexit 0\n");
+                    let v_out = self
+                        .run_recipe_script(
+                            id,
+                            &wrap_step_script(&env, verify_body, &format!("{run_id}-v")),
+                            recipe.manifest.steps.verify.run_as,
+                        )
+                        .await?;
+                    push_output(&mut events, &self.redactor, &v_out.stdout);
+                    push_output(&mut events, &self.redactor, &v_out.stderr);
+                    if v_out.exit_code == 0 {
+                        ok = true;
+                        summary = format!("{} applied and verified.", recipe.manifest.recipe.name);
+                    } else {
+                        summary = format!("Verification failed (exit {}). Rolled back.", v_out.exit_code);
+                    }
+                } else {
+                    summary = format!("Apply failed (exit {}). Rolled back.", out.exit_code);
+                }
+            }
+            Err(e) => {
+                summary = format!("Apply error ({}). Attempting rollback.", e.message);
+                events.push(JobEvent::Warn { message: e.message });
+            }
+        }
+
+        // 5. Commit or rollback.
+        let mut registered_endpoints = Vec::new();
+        if ok {
+            if watchdog {
+                let _ = self.exec_sudo(id, &build_disarm_watchdog_script(&run_id), None).await;
+            }
+            if let Ok(eps) = resolve_endpoints(&recipe.manifest, &dev.hostname, &resolved) {
+                for ep in eps {
+                    if self.store.add_endpoint(id, &ep).is_ok() {
+                        registered_endpoints.push(ep);
+                    }
+                }
+            }
+        } else {
+            let rb_body =
+                recipe.scripts.get("scripts/rollback.sh").copied().unwrap_or("#!/bin/bash\nexit 0\n");
+            let _ = self
+                .run_recipe_script(
+                    id,
+                    &wrap_step_script(&env, rb_body, &format!("{run_id}-rb")),
+                    recipe.manifest.steps.rollback.run_as,
+                )
+                .await;
+            if watchdog {
+                let _ = self.exec_sudo(id, &build_disarm_watchdog_script(&run_id), None).await;
+            }
+            rolled_back = true;
+        }
+
+        self.audit(Some(id), "recipe_apply", &req.recipe_id, Some(if ok { 0 } else { 1 }));
+        events.push(JobEvent::Finished { ok });
+        Ok(RecipeRunOutcome {
+            run_id,
+            recipe_id: req.recipe_id,
+            action: RecipeAction::Apply,
+            ok,
+            rolled_back,
+            reboot_required: ok && recipe.manifest.recipe.reboot == pinas_recipes::Reboot::Required,
+            events,
+            registered_endpoints,
+            summary,
+        })
+    }
+
+    async fn run_recipe_script(
+        &self,
+        id: &DeviceId,
+        script: &str,
+        run_as: RunAs,
+    ) -> Result<ExecOutput, ErrorInfo> {
+        match run_as {
+            RunAs::Root => self.exec_sudo(id, script, None).await,
+            RunAs::User => {
+                let (sess, _) = self.connected_session(id).await?;
+                let mut out = sess.exec(script, Duration::from_secs(120)).await.map_err(map_ssh_err)?;
+                out.stdout = self.redactor.scrub(&out.stdout);
+                out.stderr = self.redactor.scrub(&out.stderr);
+                Ok(out)
+            }
+        }
+    }
+
+    /// Inspect interfaces, saved Wi-Fi profiles, USB gadget status, and active hotspot info (with QR SVG).
+    pub async fn network_overview(&self, id: &DeviceId) -> Result<NetworkOverview, ErrorInfo> {
+        let script = r#"bash <<'PINAS_NET_EOF'
+IW_BIN=$(command -v iw 2>/dev/null || ([ -x /usr/sbin/iw ] && echo /usr/sbin/iw) || ([ -x /sbin/iw ] && echo /sbin/iw) || true)
+echo "===IP==="
+ip -br a
+echo "===CON==="
+nmcli -t -f NAME,TYPE,DEVICE con show 2>/dev/null || true
+echo "===AP==="
+AP_CON=""
+AP_DEV=""
+while IFS=: read -r cname ctype cdev; do
+  [ "$ctype" = "802-11-wireless" ] || continue
+  [ "$cdev" = "--" ] || [ -z "$cdev" ] && continue
+  mode=$(nmcli -g 802-11-wireless.mode con show "$cname" 2>/dev/null || true)
+  if [ "$mode" = "ap" ]; then AP_CON="$cname"; AP_DEV="$cdev"; break; fi
+done < <(nmcli -t -f NAME,TYPE,DEVICE con show 2>/dev/null || true)
+if [ -n "$AP_CON" ]; then
+  AP_SSID=$(nmcli -g 802-11-wireless.ssid con show "$AP_CON" 2>/dev/null || true)
+  AP_CH=$(nmcli -g 802-11-wireless.channel con show "$AP_CON" 2>/dev/null || true)
+  [ -z "$AP_CH" ] && [ -n "$IW_BIN" ] && AP_CH=$("$IW_BIN" dev "$AP_DEV" info 2>/dev/null | awk '/channel/{print $2; exit}')
+  echo "IFACE=$AP_DEV"
+  echo "CON=$AP_CON"
+  echo "SSID=$AP_SSID"
+  echo "CH=$AP_CH"
+  echo "===STATIONS==="
+  [ -n "$IW_BIN" ] && "$IW_BIN" dev "$AP_DEV" station dump 2>/dev/null || true
+fi
+PINAS_NET_EOF
+"#;
+        let out = self.exec(id, script).await?;
+        let mut section = "";
+        let mut ip_buf = String::new();
+        let mut con_buf = String::new();
+        let mut st_buf = String::new();
+        let mut ap_iface = String::new();
+        let mut ap_con = String::new();
+        let mut ap_ssid = String::new();
+        let mut ap_ch: Option<u32> = None;
+
+        for line in out.stdout.lines() {
+            match line.trim() {
+                "===IP===" => section = "ip",
+                "===CON===" => section = "con",
+                "===AP===" => section = "ap",
+                "===STATIONS===" => section = "st",
+                _ => match section {
+                    "ip" => {
+                        ip_buf.push_str(line);
+                        ip_buf.push('\n');
+                    }
+                    "con" => {
+                        con_buf.push_str(line);
+                        con_buf.push('\n');
+                    }
+                    "ap" => {
+                        if let Some(v) = line.strip_prefix("IFACE=") {
+                            ap_iface = v.trim().to_owned();
+                        } else if let Some(v) = line.strip_prefix("CON=") {
+                            ap_con = v.trim().to_owned();
+                        } else if let Some(v) = line.strip_prefix("SSID=") {
+                            ap_ssid = v.trim().to_owned();
+                        } else if let Some(v) = line.strip_prefix("CH=") {
+                            ap_ch = v.trim().parse::<u32>().ok().filter(|&c| c > 0);
+                        }
+                    }
+                    "st" => {
+                        st_buf.push_str(line);
+                        st_buf.push('\n');
+                    }
+                    _ => {}
+                },
+            }
+        }
+
+        let interfaces = parse_ip_brief(&ip_buf);
+        let wifi_profiles = parse_wifi_profiles(&con_buf);
+        let usb = interfaces.iter().find(|i| (i.name == "usb0" || i.name == "usb1") && i.state == "UP");
+        let usb_gadget_up = usb.is_some();
+        let usb_gadget_ip = usb.and_then(|u| u.ipv4.clone());
+
+        let hotspot = if !ap_iface.is_empty() && !ap_ssid.is_empty() {
+            let ap_ip = interfaces.iter().find(|i| i.name == ap_iface).and_then(|i| i.ipv4.clone());
+            // Attempt to read PSK via sudo only if a sudo password is saved (silently omit otherwise).
+            let psk = if let Ok(Some(_)) = self.load_sudo_password(id) {
+                let psk_cmd = format!(
+                    "#!/bin/bash\nnmcli -s -g 802-11-wireless-security.psk con show {} 2>/dev/null || true\n",
+                    shell_quote(&ap_con)
+                );
+                self.exec_sudo(id, &psk_cmd, None).await.ok().and_then(|o| {
+                    let s = o.stdout.trim().to_owned();
+                    if s.is_empty() {
+                        None
+                    } else {
+                        self.redactor.register(&s);
+                        Some(s)
+                    }
+                })
+            } else {
+                None
+            };
+            let clients = parse_iw_stations(&st_buf);
+            Some(build_hotspot_info(ap_iface, ap_con, ap_ssid, ap_ch, ap_ip, psk.as_deref(), clients))
+        } else {
+            None
+        };
+
+        Ok(NetworkOverview { interfaces, wifi_profiles, hotspot, usb_gadget_up, usb_gadget_ip })
+    }
+
+    /// Scan visible Wi-Fi networks around the Pi.
+    pub async fn wifi_scan(&self, id: &DeviceId) -> Result<Vec<WifiNetwork>, ErrorInfo> {
+        let out = self
+            .exec(
+                id,
+                "nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY,FREQ dev wifi list --rescan auto 2>/dev/null || nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY,FREQ dev wifi list",
+            )
+            .await?;
+        Ok(parse_wifi_scan(&out.stdout))
+    }
+
+    /// Connect the Pi's Wi-Fi client interface to `ssid` using the `wifi-client` recipe.
+    pub async fn wifi_connect(
+        &self,
+        id: &DeviceId,
+        ssid: &str,
+        password: Option<&str>,
+        hidden: bool,
+    ) -> Result<RecipeRunOutcome, ErrorInfo> {
+        let mut params = std::collections::BTreeMap::new();
+        params.insert("ssid".into(), ssid.trim().to_owned());
+        params.insert("password".into(), password.unwrap_or("").to_owned());
+        params.insert("hidden".into(), hidden.to_string());
+        self.run_recipe(
+            id,
+            RecipeRunRequest { recipe_id: "wifi-client".into(), action: RecipeAction::Apply, params },
+        )
+        .await
+    }
+
+    /// Delete a saved NetworkManager Wi-Fi profile.
+    pub async fn wifi_forget(&self, id: &DeviceId, name: &str) -> Result<(), ErrorInfo> {
+        let trimmed = name.trim();
+        if trimmed.is_empty() || trimmed.contains(['\n', '\r', '\0']) {
+            return Err(ErrorInfo::new(ErrorKind::InvalidInput, "Invalid Wi-Fi profile name.", None));
+        }
+        let script = format!("#!/bin/bash\nset -e\nnmcli con delete {}\n", shell_quote(trimmed));
+        let out = self.exec_sudo(id, &script, None).await?;
+        self.audit(Some(id), "wifi_forget", trimmed, Some(out.exit_code));
+        if out.exit_code != 0 {
+            return Err(ErrorInfo::new(
+                ErrorKind::CommandFailed,
+                format!("Could not forget `{trimmed}`: {}", out.stderr.trim()),
+                None,
+            ));
         }
         Ok(())
     }

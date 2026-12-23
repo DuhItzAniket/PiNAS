@@ -96,6 +96,7 @@ pub fn builtin() -> &'static [Recipe] {
         vec![
             builtin_recipe!("usb-gadget-ethernet"),
             builtin_recipe!("wifi-access-point"),
+            builtin_recipe!("wifi-client"),
             builtin_recipe!("zeroclaw-install"),
         ]
     })

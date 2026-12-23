@@ -838,6 +838,210 @@ pub enum PowerAction {
     Shutdown,
 }
 
+// ───────────────────────── Phase 3: Recipes & Network types ─────────────────────────
+
+/// Parameter input widget type for a recipe.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RecipeParamType {
+    /// Free text string.
+    String,
+    /// Secret value (masked in UI, never logged, passed via `0600` env file).
+    Secret,
+    /// Boolean toggle.
+    Bool,
+    /// Integer number.
+    Int,
+    /// One value from `options`.
+    Enum,
+    /// IPv4 address with prefix (`a.b.c.d/n`).
+    Ipv4Cidr,
+}
+
+/// UI metadata for one recipe parameter.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecipeParamSpec {
+    /// Parameter key (snake_case).
+    pub name: String,
+    /// Widget/validation type.
+    pub kind: RecipeParamType,
+    /// Friendly label.
+    pub label: String,
+    /// Resolved default value as a string, if any.
+    pub default: Option<String>,
+    /// Minimum string length.
+    pub min_len: Option<usize>,
+    /// Maximum string length.
+    pub max_len: Option<usize>,
+    /// Allowed choices for `enum`.
+    pub options: Vec<String>,
+}
+
+/// Full recipe details used by the Recipes tab form & preview drawer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecipeDetail {
+    /// Summary fields and compatibility verdict.
+    pub summary: RecipeSummary,
+    /// Declared parameters (in alphabetical order).
+    pub params: Vec<RecipeParamSpec>,
+    /// Paths backed up before applying.
+    pub snapshot_paths: Vec<String>,
+    /// Whether NetworkManager connection profiles are backed up.
+    pub snapshots_nm: bool,
+    /// Whether `connection_risk = high` arms the auto-rollback watchdog.
+    pub watchdog_armed: bool,
+}
+
+/// Outcome of running a recipe's `check.sh`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RecipeCheckState {
+    /// Exit code `0`: already configured.
+    Applied,
+    /// Exit code `1`: not configured yet.
+    NotApplied,
+    /// Exit code `2`: not applicable on this device.
+    NotApplicable,
+}
+
+/// Result of checking whether a recipe is currently applied on a device.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecipeCheckResult {
+    /// Recipe id.
+    pub recipe_id: String,
+    /// Parsed check state.
+    pub state: RecipeCheckState,
+    /// Message printed by `check.sh`.
+    pub message: String,
+}
+
+/// Action requested for a recipe run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RecipeAction {
+    /// Snapshot (optional watchdog) → apply → verify → commit (auto-rollback on failure).
+    Apply,
+    /// Undo the recipe via `rollback.sh`.
+    Rollback,
+}
+
+/// Request to apply or roll back a recipe on a device.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecipeRunRequest {
+    /// Recipe id.
+    pub recipe_id: String,
+    /// Action to perform.
+    pub action: RecipeAction,
+    /// Parameter values keyed by parameter name.
+    pub params: std::collections::BTreeMap<String, String>,
+}
+
+impl fmt::Debug for RecipeRunRequest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("RecipeRunRequest")
+            .field("recipe_id", &self.recipe_id)
+            .field("action", &self.action)
+            .field("param_keys", &self.params.keys().collect::<Vec<_>>())
+            .finish()
+    }
+}
+
+/// Final result of executing a recipe on a device.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RecipeRunOutcome {
+    /// Unique run identifier.
+    pub run_id: String,
+    /// Recipe id.
+    pub recipe_id: String,
+    /// Action executed.
+    pub action: RecipeAction,
+    /// True if apply+verify (or rollback) succeeded.
+    pub ok: bool,
+    /// True if automatic rollback ran after a failure.
+    pub rolled_back: bool,
+    /// Whether the recipe declares `reboot = required`.
+    pub reboot_required: bool,
+    /// Parsed, redacted event stream from script stdout.
+    pub events: Vec<JobEvent>,
+    /// Endpoints registered into the local device profile on commit.
+    pub registered_endpoints: Vec<Endpoint>,
+    /// Plain-language summary.
+    pub summary: String,
+}
+
+/// One Wi-Fi network returned by `nmcli dev wifi list`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WifiNetwork {
+    /// Network SSID.
+    pub ssid: String,
+    /// Signal strength (0–100).
+    pub signal: u8,
+    /// Security label (e.g. `WPA2`, `WPA3`, `open`).
+    pub security: String,
+    /// Channel frequency (e.g. `2437 MHz`).
+    pub freq: String,
+    /// True if currently connected.
+    pub in_use: bool,
+}
+
+/// One saved NetworkManager Wi-Fi connection profile.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WifiProfile {
+    /// NetworkManager connection name.
+    pub name: String,
+    /// Bound interface, if any.
+    pub device: Option<String>,
+    /// Active connection flag.
+    pub active: bool,
+}
+
+/// One client station associated with the Pi's hotspot.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HotspotClient {
+    /// Client MAC address.
+    pub mac: String,
+    /// Signal strength in dBm, if reported.
+    pub signal_dbm: Option<i32>,
+    /// IPv4 address from DHCP leases, if readable.
+    pub ip: Option<String>,
+    /// Hostname from DHCP leases, if readable.
+    pub hostname: Option<String>,
+}
+
+/// Live hotspot (AP) summary for the Network tab.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HotspotInfo {
+    /// Active AP interface (e.g. `uap0`).
+    pub interface: String,
+    /// NetworkManager connection name.
+    pub connection_name: String,
+    /// Broadcast SSID.
+    pub ssid: String,
+    /// Active channel, if known.
+    pub channel: Option<u32>,
+    /// IPv4 address assigned to the AP interface.
+    pub ip: Option<String>,
+    /// Currently connected clients.
+    pub clients: Vec<HotspotClient>,
+    /// Ready-to-render SVG QR code (`WIFI:T:WPA;S:...;;`) when SSID is known.
+    pub qr_svg: Option<String>,
+}
+
+/// Snapshot of all networking paths for the Network tab.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NetworkOverview {
+    /// All network interfaces reported by `ip -br a`.
+    pub interfaces: Vec<NetInterface>,
+    /// Saved Wi-Fi client profiles.
+    pub wifi_profiles: Vec<WifiProfile>,
+    /// Active hotspot info, if enabled.
+    pub hotspot: Option<HotspotInfo>,
+    /// True if a USB gadget Ethernet interface (`usb0`/`usb1`) is up.
+    pub usb_gadget_up: bool,
+    /// IPv4 address on the active USB gadget interface, if any.
+    pub usb_gadget_ip: Option<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

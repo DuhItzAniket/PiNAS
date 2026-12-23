@@ -143,6 +143,20 @@ pub struct ParamSpec {
     pub options: Option<Vec<String>>,
 }
 
+impl ParamSpec {
+    /// Resolve the default value (if any) to a plain string, substituting `{hostname}`.
+    pub fn default_string(&self, hostname: &str) -> Option<String> {
+        self.default.as_ref().map(|v| match v {
+            toml::Value::String(s) => {
+                crate::placeholder::render(s, hostname, &BTreeMap::new()).unwrap_or_else(|_| s.clone())
+            }
+            toml::Value::Boolean(b) => b.to_string(),
+            toml::Value::Integer(i) => i.to_string(),
+            other => other.to_string(),
+        })
+    }
+}
+
 /// `[snapshot]` table.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]

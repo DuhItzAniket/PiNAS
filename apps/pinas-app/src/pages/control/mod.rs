@@ -3,14 +3,18 @@
 mod dashboard;
 mod files;
 mod logs;
+mod network;
 mod packages;
+mod recipes;
 mod services;
 mod system;
 
 pub use dashboard::DashboardTab;
 pub use files::FilesTab;
 pub use logs::LogsTab;
+pub use network::NetworkTab;
 pub use packages::PackagesTab;
+pub use recipes::DeviceRecipesTab;
 pub use services::ServicesTab;
 pub use system::SystemTab;
 

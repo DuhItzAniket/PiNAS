@@ -5,8 +5,9 @@ use pinas_core::{Catalog, PiNasCore};
 use pinas_protocol::{
     AddDeviceRequest, AgentPreset, AppInfo, AuditEntry, BoardSummary, BootConfig, DeviceId, DeviceInventory,
     DeviceSummary, DiscoveredCandidate, Endpoint, EndpointKind, ErrorInfo, ErrorKind, ExecOutput, FileEntry,
-    LogQuery, PackageSummary, PowerAction, ProbeHostResult, RecipeSummary, RecommendedApp, ServiceAction,
-    ServiceInfo, SystemSettings, TelemetrySnapshot, TerminalEvent,
+    LogQuery, NetworkOverview, PackageSummary, PowerAction, ProbeHostResult, RecipeCheckResult, RecipeDetail,
+    RecipeRunOutcome, RecipeRunRequest, RecipeSummary, RecommendedApp, ServiceAction, ServiceInfo,
+    SystemSettings, TelemetrySnapshot, TerminalEvent, WifiNetwork,
 };
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
@@ -439,6 +440,72 @@ pub async fn change_user_password(
     new_password: String,
 ) -> Result<(), ErrorInfo> {
     state.core.change_user_password(&device_id, &new_password).await
+}
+
+// ───────────────────────── Phase 3: Recipes & Network ─────────────────────────
+
+#[tauri::command]
+pub fn recipe_detail(
+    state: State<'_, AppState>,
+    recipe_id: String,
+    board_id: Option<String>,
+    hostname: Option<String>,
+) -> Result<RecipeDetail, ErrorInfo> {
+    state.core.recipe_detail(&recipe_id, board_id.as_deref(), hostname.as_deref().unwrap_or("pi"))
+}
+
+#[tauri::command]
+pub async fn check_recipe(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+    recipe_id: String,
+) -> Result<RecipeCheckResult, ErrorInfo> {
+    state.core.check_recipe(&device_id, &recipe_id).await
+}
+
+#[tauri::command]
+pub async fn run_recipe(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+    request: RecipeRunRequest,
+) -> Result<RecipeRunOutcome, ErrorInfo> {
+    state.core.run_recipe(&device_id, request).await
+}
+
+#[tauri::command]
+pub async fn network_overview(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+) -> Result<NetworkOverview, ErrorInfo> {
+    state.core.network_overview(&device_id).await
+}
+
+#[tauri::command]
+pub async fn wifi_scan(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+) -> Result<Vec<WifiNetwork>, ErrorInfo> {
+    state.core.wifi_scan(&device_id).await
+}
+
+#[tauri::command]
+pub async fn wifi_connect(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+    ssid: String,
+    password: Option<String>,
+    hidden: Option<bool>,
+) -> Result<RecipeRunOutcome, ErrorInfo> {
+    state.core.wifi_connect(&device_id, &ssid, password.as_deref(), hidden.unwrap_or(false)).await
+}
+
+#[tauri::command]
+pub async fn wifi_forget(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+    name: String,
+) -> Result<(), ErrorInfo> {
+    state.core.wifi_forget(&device_id, &name).await
 }
 
 #[cfg(test)]

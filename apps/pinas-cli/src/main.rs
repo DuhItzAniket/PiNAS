@@ -5,7 +5,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 use pinas_core::discovery::DiscoverOptions;
 use pinas_core::protocol::{
     AddDeviceRequest, AgentTransportKind, Capability, ConnectionState, Endpoint, EndpointKind, LogQuery,
-    PowerAction, ServiceAction, Support,
+    PowerAction, RecipeAction, RecipeRunRequest, ServiceAction, Support,
 };
 use pinas_core::recipes::Compatibility;
 use pinas_core::ssh::TerminalChunk;
@@ -284,6 +284,40 @@ enum Command {
         /// SFTP operation.
         #[command(subcommand)]
         action: FilesAction,
+    },
+    /// Check whether a recipe is currently applied on a device.
+    RecipeCheck {
+        /// Device name, hostname, or UUID.
+        device: String,
+        /// Recipe id.
+        recipe_id: String,
+    },
+    /// Apply a recipe to a device (with snapshot + auto-rollback watchdog on high-risk recipes).
+    RecipeApply {
+        /// Device name, hostname, or UUID.
+        device: String,
+        /// Recipe id.
+        recipe_id: String,
+        /// Parameters formatted as key=value.
+        #[arg(long = "param")]
+        params: Vec<String>,
+    },
+    /// Roll back a recipe on a device.
+    RecipeRollback {
+        /// Device name, hostname, or UUID.
+        device: String,
+        /// Recipe id.
+        recipe_id: String,
+    },
+    /// Show interfaces, USB gadget, Wi-Fi profiles, and hotspot summary.
+    Network {
+        /// Device name, hostname, or UUID.
+        device: String,
+    },
+    /// Scan visible Wi-Fi networks around the Pi.
+    WifiScan {
+        /// Device name, hostname, or UUID.
+        device: String,
     },
     /// Remove a saved device and delete its stored secrets.
     Remove {
@@ -713,6 +747,97 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
                         .await
                         .map_err(|e| anyhow::anyhow!("{e}"))?;
                     println!("Uploaded {n} bytes to {remote}");
+                }
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::RecipeCheck { device, recipe_id } => {
+            let core = open_core(cli.db.as_deref(), cli.ephemeral)?;
+            let d = core.resolve_device(&device).map_err(|e| anyhow::anyhow!("{e}"))?;
+            let r = core.check_recipe(&d.id, &recipe_id).await.map_err(|e| anyhow::anyhow!("{e}"))?;
+            println!("{}: {:?} {}", r.recipe_id, r.state, r.message);
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::RecipeApply { device, recipe_id, params } => {
+            let core = open_core(cli.db.as_deref(), cli.ephemeral)?;
+            let d = core.resolve_device(&device).map_err(|e| anyhow::anyhow!("{e}"))?;
+            let mut map = std::collections::BTreeMap::new();
+            for kv in params {
+                let (k, v) = kv.split_once('=').context("use --param key=value")?;
+                map.insert(k.to_owned(), v.to_owned());
+            }
+            let out = core
+                .run_recipe(&d.id, RecipeRunRequest { recipe_id, action: RecipeAction::Apply, params: map })
+                .await
+                .map_err(|e| anyhow::anyhow!("{e}"))?;
+            println!("{} (ok={}, rolled_back={})", out.summary, out.ok, out.rolled_back);
+            for ev in out.events {
+                println!("  {ev:?}");
+            }
+            Ok(if out.ok { ExitCode::SUCCESS } else { ExitCode::FAILURE })
+        }
+        Command::RecipeRollback { device, recipe_id } => {
+            let core = open_core(cli.db.as_deref(), cli.ephemeral)?;
+            let d = core.resolve_device(&device).map_err(|e| anyhow::anyhow!("{e}"))?;
+            let out = core
+                .run_recipe(
+                    &d.id,
+                    RecipeRunRequest {
+                        recipe_id,
+                        action: RecipeAction::Rollback,
+                        params: std::collections::BTreeMap::new(),
+                    },
+                )
+                .await
+                .map_err(|e| anyhow::anyhow!("{e}"))?;
+            println!("{}", out.summary);
+            Ok(if out.ok { ExitCode::SUCCESS } else { ExitCode::FAILURE })
+        }
+        Command::Network { device } => {
+            let core = open_core(cli.db.as_deref(), cli.ephemeral)?;
+            let d = core.resolve_device(&device).map_err(|e| anyhow::anyhow!("{e}"))?;
+            let net = core.network_overview(&d.id).await.map_err(|e| anyhow::anyhow!("{e}"))?;
+            println!(
+                "USB gadget: {} ({})",
+                if net.usb_gadget_up { "UP" } else { "DOWN" },
+                net.usb_gadget_ip.as_deref().unwrap_or("-")
+            );
+            for i in net.interfaces {
+                println!("  IF {:<10} {:<10} {}", i.name, i.state, i.ipv4.as_deref().unwrap_or("-"));
+            }
+            if let Some(ap) = net.hotspot {
+                println!(
+                    "Hotspot: {} on {} ({}, ch {:?}, {} clients, qr={})",
+                    ap.ssid,
+                    ap.interface,
+                    ap.ip.as_deref().unwrap_or("-"),
+                    ap.channel,
+                    ap.clients.len(),
+                    ap.qr_svg.is_some()
+                );
+            }
+            for p in net.wifi_profiles {
+                println!("  Wi-Fi profile: {} (active={})", p.name, p.active);
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::WifiScan { device } => {
+            let core = open_core(cli.db.as_deref(), cli.ephemeral)?;
+            let d = core.resolve_device(&device).map_err(|e| anyhow::anyhow!("{e}"))?;
+            let nets = core.wifi_scan(&d.id).await.map_err(|e| anyhow::anyhow!("{e}"))?;
+            if nets.is_empty() {
+                println!("No Wi-Fi networks found.");
+            } else {
+                println!("{:<3} {:<30} {:>4} {:<14} FREQ", "USE", "SSID", "SIG", "SECURITY");
+                for n in nets {
+                    println!(
+                        "{:<3} {:<30} {:>3}% {:<14} {}",
+                        if n.in_use { "*" } else { "" },
+                        n.ssid,
+                        n.signal,
+                        n.security,
+                        n.freq
+                    );
                 }
             }
             Ok(ExitCode::SUCCESS)

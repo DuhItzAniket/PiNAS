@@ -1,0 +1,55 @@
+[recipe]
+id = "wifi-client"
+name = "Wi-Fi Network (Client)"
+version = "1.0.0"
+category = "network"
+summary = "Connect your Raspberry Pi to a home, office, or mobile-hotspot Wi-Fi network via NetworkManager."
+reboot = "none"
+connection_risk = "high"
+
+[requires]
+capabilities = ["wifi"]
+network_stack = "networkmanager"
+min_debian = 12
+
+[params.ssid]
+type = "string"
+label = "Wi-Fi network name (SSID)"
+min_len = 1
+max_len = 32
+
+[params.password]
+type = "secret"
+label = "Wi-Fi password (leave empty for open networks)"
+max_len = 63
+
+[params.hidden]
+type = "bool"
+label = "Hidden network"
+default = false
+
+[params.priority]
+type = "int"
+label = "Auto-connect priority (higher connects first)"
+default = 10
+
+[snapshot]
+paths = ["/etc/NetworkManager/system-connections"]
+nm_connections = true
+
+[steps.check]
+script = "scripts/check.sh"
+run_as = "root"
+
+[steps.apply]
+script = "scripts/apply.sh"
+run_as = "root"
+timeout_secs = 90
+
+[steps.verify]
+script = "scripts/verify.sh"
+run_as = "root"
+
+[steps.rollback]
+script = "scripts/rollback.sh"
+run_as = "root"

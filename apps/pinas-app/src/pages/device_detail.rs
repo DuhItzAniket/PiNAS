@@ -1,5 +1,7 @@
-use super::control::{DashboardTab, FilesTab, LogsTab, PackagesTab, ServicesTab, SystemTab};
-use super::{Recipes, error_banner, render, status_pill};
+use super::control::{
+    DashboardTab, DeviceRecipesTab, FilesTab, LogsTab, NetworkTab, PackagesTab, ServicesTab, SystemTab,
+};
+use super::{error_banner, render, status_pill};
 use crate::app::Route;
 use crate::ipc;
 use leptos::prelude::*;
@@ -10,6 +12,7 @@ use serde::Serialize;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Tab {
     Dashboard,
+    Network,
     Services,
     Packages,
     Files,
@@ -157,6 +160,7 @@ pub fn DeviceDetail(device_id: DeviceId, route: RwSignal<Route>) -> impl IntoVie
         <div class="tabs">
             {[
                 (Tab::Dashboard, "Dashboard"),
+                (Tab::Network, "Network"),
                 (Tab::Services, "Services"),
                 (Tab::Packages, "Packages"),
                 (Tab::Files, "Files"),
@@ -191,6 +195,8 @@ pub fn DeviceDetail(device_id: DeviceId, route: RwSignal<Route>) -> impl IntoVie
                 }.into_any()
             }
 
+            Tab::Network => view! { <NetworkTab device_id=device_id /> }.into_any(),
+
             Tab::Services => {
                 let on_open_logs = Callback::new(move |unit: String| {
                     log_unit_filter.set(unit);
@@ -217,8 +223,10 @@ pub fn DeviceDetail(device_id: DeviceId, route: RwSignal<Route>) -> impl IntoVie
             Tab::Terminal => view! { <TerminalPane device_id=device_id /> }.into_any(),
 
             Tab::Recipes => {
-                let b = device.get_untracked().and_then(Result::ok).and_then(|d| d.board_id);
-                view! { <Recipes initial_board=b /> }.into_any()
+                let d = device.get_untracked().and_then(Result::ok);
+                let b = d.as_ref().and_then(|x| x.board_id.clone());
+                let host = d.map(|x| x.hostname).unwrap_or_else(|| "pi".into());
+                view! { <DeviceRecipesTab device_id=device_id board_id=b hostname=host /> }.into_any()
             }
 
             Tab::Activity => view! {
