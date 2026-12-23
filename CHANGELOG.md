@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 ### Added
+- **Pluggable AI Agent Architecture (ADR-0004)**
+  - `docs/adr/0004-pluggable-agent-backends.md`, updated `docs/adr/0003-zeroclaw-acp.md`, `docs/ARCHITECTURE.md`, `docs/IMPLEMENTATION_PLAN.md` (Phase 4 → Pluggable AI Agents), and `README.md`
+  - `pinas-protocol`: `AgentTransportKind`, `AgentPreset`, `AgentProfile`
+  - `pinas-agent`: built-in preset registry (`zeroclaw`, `generic-acp`, `ollama`, `openai-compatible`, `custom-cli`)
+  - `pinas-cli`: `pinas agents` subcommand
+  - `apps/pinas-app`: top-level **Agents** page showcasing all pluggable presets
+- **Phase 2: Control**
+  - `pinas-protocol`: telemetry, throttle flags, systemd services, `apt` packages/recommended apps, SFTP `FileEntry`, `LogQuery`, `BootConfig`/`BootToggle`, `SystemSettings`, `PowerAction`
+  - `pinas-ssh`: SFTP helpers (`sftp_list_dir`, `sftp_mkdir`, `sftp_rename`, `sftp_remove`, `sftp_read_bytes`, `sftp_write_bytes`)
+  - `pinas-core`: `control` module (POSIX telemetry script, `vcgencmd get_throttled` decoder, `systemctl`, `apt`, `journalctl`, `config.txt` structured toggles + backups, strict input validators) and `PiNasCore` Phase 2 methods (including reboot/shutdown + reconnect polling and `chpasswd` with secret redaction & vault sync)
+  - `pinas-cli`: `telemetry`, `services`, `service`, `logs`, `power`, and `files` subcommands
+  - `apps/pinas-app`: Device Detail tabs for **Dashboard** (SVG sparklines, throttle warnings, 3s auto-refresh, power actions, inventory & endpoints), **Services**, **Packages**, **Files** (SFTP browser, text editor, upload/download), **Logs** (`journalctl`), and **System** (`config.txt` toggles/raw editor/backups + hostname/timezone/Wi-Fi country/password)
 - **Phase 1: Connect (desktop MVP + CLI)**
   - `pinas-store`: SQLite v1 persistence (`devices`, `endpoints`, `credentials`, `host_keys`, `audit_events`) with `jiff` timestamps and desktop `OsKeyringVault` (`keyring`, zero secrets in SQLite)
   - `pinas-ssh`: pure-Rust `russh` + `russh-sftp` transport (`ring` crypto only), TOFU host-key probing, Ed25519 key generation & `authorized_keys` bootstrap, non-PTY `sudo -S` script upload/execution, interactive PTY shell, and in-process `russh::server` integration tests

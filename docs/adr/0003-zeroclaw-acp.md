@@ -1,6 +1,6 @@
 # ADR-0003: Integrate ZeroClaw via ACP over SSH stdio
 
-- **Status:** Accepted (planning)
+- **Status:** Accepted — extended by [ADR-0004](0004-pluggable-agent-backends.md) (ZeroClaw is now one built-in ACP preset among several)
 - **Date:** 2026-12-16
 
 ## Context

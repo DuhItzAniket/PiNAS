@@ -347,7 +347,7 @@ sequenceDiagram
     end
 ```
 
-### 7.4 Agent chat (ZeroClaw over ACP)
+### 7.4 Agent chat (pluggable backend, e.g. ZeroClaw / ACP over SSH)
 
 ```mermaid
 sequenceDiagram
@@ -498,22 +498,19 @@ Built-in recipes shipped at launch (seeded from the working Zero 2 W setup):
 
 ---
 
-## 10. ZeroClaw agent integration
+## 10. Pluggable AI agent integration
 
-ZeroClaw is a single-binary Rust AI agent runtime. PiNAS integrates with it through **its own documented interfaces only**:
+PiNAS does **not** lock users into a single AI agent. Each device can choose any built-in preset or configure a custom agent backend (see [ADR-0004](adr/0004-pluggable-agent-backends.md)):
 
-| Capability | ZeroClaw interface | PiNAS feature |
+| Transport | Preset IDs | How it connects |
 |---|---|---|
-| Install / update | Official `install.sh --prebuilt --skip-quickstart`, `zeroclaw update` | One-click install with arch detection (aarch64 / armv7; armv6 falls back to source build or is flagged unsupported) |
-| First-time setup | `zeroclaw quickstart --model-provider … --model … --api-key …` | Provider picker form; the API key goes straight from the vault to the Pi over SSH stdin and is never logged |
-| Settings | `zeroclaw config schema` (JSON Schema), `config get/set/list` | **Auto-generated settings forms** from the schema. Secrets use masked inputs |
-| Run always-on | `zeroclaw service install/start/stop/status/logs` (systemd user service; PiNAS enables `loginctl enable-linger`) | Service toggle + live logs |
-| Chat | `zeroclaw acp` (JSON-RPC 2.0 over stdio: `initialize`, `session/new`, `session/prompt`, `session/stop`) | Chat UI over an SSH exec channel, **no network port opened** |
-| Health | `zeroclaw doctor`, `zeroclaw status` | Health card on the dashboard |
-| Automation | `zeroclaw cron …`, `zeroclaw skills …` | Scheduled tasks & skills manager |
-| Web dashboard | `zeroclaw gateway` (HTTP/WebSocket) | Optional: opened through an SSH local port-forward, bound to `127.0.0.1` on the Pi |
+| `acp_stdio` | `zeroclaw`, `generic-acp` (OpenClaw, Claude Code, Gemini CLI, Codex, ...) | JSON-RPC 2.0 over an SSH exec channel's stdin/stdout — **zero open ports** |
+| `openai_http` | `ollama`, `openai-compatible` (`llama.cpp`, `vLLM`, `LM Studio`, `OpenRouter`) | OpenAI-compatible HTTP chat API (localhost services tunneled via SSH forward) |
+| `interactive_cli` | `custom-cli` | Any user-specified CLI command launched inside the SSH PTY terminal |
 
-The `pinas-agent` crate wraps ACP as a typed async client (`AcpClient::prompt(..) -> impl Stream<Item = AgentEvent>`). The transport is generic over `AsyncRead + AsyncWrite`, so it's unit-testable without SSH.
+**ZeroClaw** remains a first-class built-in preset with optional deeper integration through its documented interfaces (`install.sh --prebuilt --skip-quickstart`, `quickstart`, `config schema`, `service`, `acp`, `doctor`, `cron`, `skills`, `gateway` bound to `127.0.0.1` via SSH port-forward).
+
+The `pinas-agent` crate provides the preset registry (`builtin_presets()`) plus the transport-agnostic ACP JSON-RPC 2.0 framing layer (`Request`, `Incoming`, `parse_incoming`), unit-testable without SSH.
 
 ---
 

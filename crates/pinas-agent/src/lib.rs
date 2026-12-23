@@ -1,18 +1,87 @@
-//! ZeroClaw ACP client.
+//! Pluggable AI agent registry and ACP JSON-RPC 2.0 framing.
 //!
-//! `zeroclaw acp` speaks newline-delimited JSON-RPC 2.0 on stdin/stdout. PiNAS
-//! launches it inside an SSH exec channel, so the chat needs no network port.
-//! Methods exposed by ZeroClaw v0.9.x: `initialize`, `session/new`,
-//! `session/prompt`, `session/stop`. Streaming output arrives as notifications.
+//! PiNAS does not lock users into one AI agent (see `docs/adr/0004-pluggable-agent-backends.md`).
+//! Users can pick from built-in presets ([`builtin_presets`]):
+//! - **ZeroClaw** (`acp_stdio`, tiny Rust binary suited to 512 MB Zero-class boards),
+//! - **Generic ACP** (`acp_stdio`, works with OpenClaw, Claude Code, Gemini CLI, Codex, etc.),
+//! - **Ollama** (`openai_http`, local models on Pi 5 or a LAN PC),
+//! - **OpenAI-compatible** (`openai_http`, `llama.cpp`, `vLLM`, `LM Studio`, `OpenRouter`),
+//! - **Custom CLI** (`interactive_cli`, any command run inside the SSH PTY terminal).
 //!
-//! This module implements the JSON-RPC framing layer. The typed ACP request and
-//! notification payloads are added in Phase 4 alongside contract tests against a
-//! real `zeroclaw acp` process.
+//! The JSON-RPC 2.0 framing layer below supports any `acp_stdio` agent launched
+//! inside an SSH exec channel with zero open network ports on the Pi.
 
+use pinas_protocol::{AgentPreset, AgentTransportKind};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// ACP method names supported by ZeroClaw.
+/// Return the built-in catalog of pluggable AI agent presets.
+pub fn builtin_presets() -> Vec<AgentPreset> {
+    vec![
+        AgentPreset {
+            id: "zeroclaw".into(),
+            name: "ZeroClaw".into(),
+            summary: "Lightweight Rust AI agent speaking ACP over SSH stdio — ideal for low-RAM Pis.".into(),
+            transport: AgentTransportKind::AcpStdio,
+            default_command: Some("~/.cargo/bin/zeroclaw acp".into()),
+            default_endpoint: None,
+            install_recipe: Some("zeroclaw-install".into()),
+            min_ram_mb: 512,
+            recommended_for: "Pi Zero 2 W, Pi 3, Pi 4, Pi 5 (uses cloud API or remote Ollama)".into(),
+        },
+        AgentPreset {
+            id: "generic-acp".into(),
+            name: "Generic ACP Agent".into(),
+            summary: "Any CLI speaking JSON-RPC 2.0 ACP over stdio (OpenClaw, Claude Code, Gemini CLI, Codex, etc.).".into(),
+            transport: AgentTransportKind::AcpStdio,
+            default_command: Some("agent acp".into()),
+            default_endpoint: None,
+            install_recipe: None,
+            min_ram_mb: 512,
+            recommended_for: "Any board with your preferred ACP-compatible agent installed".into(),
+        },
+        AgentPreset {
+            id: "ollama".into(),
+            name: "Ollama".into(),
+            summary: "Run open models locally on a Pi 5 or connect to Ollama on another PC via SSH tunnel.".into(),
+            transport: AgentTransportKind::OpenAiHttp,
+            default_command: None,
+            default_endpoint: Some("http://127.0.0.1:11434/v1".into()),
+            install_recipe: None,
+            min_ram_mb: 4096,
+            recommended_for: "Pi 5 (4–16 GB) for local models, or any Pi pointing at a LAN PC".into(),
+        },
+        AgentPreset {
+            id: "openai-compatible".into(),
+            name: "OpenAI-Compatible API".into(),
+            summary: "Connect to any OpenAI-compatible server: llama.cpp, vLLM, LM Studio, or OpenRouter.".into(),
+            transport: AgentTransportKind::OpenAiHttp,
+            default_command: None,
+            default_endpoint: Some("http://127.0.0.1:8080/v1".into()),
+            install_recipe: None,
+            min_ram_mb: 512,
+            recommended_for: "Custom self-hosted inference servers or hosted APIs".into(),
+        },
+        AgentPreset {
+            id: "custom-cli".into(),
+            name: "Custom CLI Agent".into(),
+            summary: "Launch any interactive terminal assistant directly inside PiNAS's SSH PTY.".into(),
+            transport: AgentTransportKind::InteractiveCli,
+            default_command: Some("bash".into()),
+            default_endpoint: None,
+            install_recipe: None,
+            min_ram_mb: 512,
+            recommended_for: "Power users bringing their own tool or script".into(),
+        },
+    ]
+}
+
+/// Look up a built-in agent preset by id.
+pub fn preset_by_id(id: &str) -> Option<AgentPreset> {
+    builtin_presets().into_iter().find(|p| p.id == id)
+}
+
+/// ACP method names (JSON-RPC 2.0 over stdio).
 pub mod methods {
     /// Handshake / capability negotiation.
     pub const INITIALIZE: &str = "initialize";
@@ -132,6 +201,28 @@ pub fn parse_incoming(line: &str) -> Result<Incoming, RpcError> {
 mod tests {
     use super::*;
     use serde_json::json;
+    use std::collections::HashSet;
+
+    #[test]
+    fn presets_are_unique_and_well_formed() {
+        let presets = builtin_presets();
+        assert!(presets.len() >= 5);
+        let mut seen = HashSet::new();
+        for p in &presets {
+            assert!(seen.insert(p.id.clone()), "duplicate preset {}", p.id);
+            match p.transport {
+                AgentTransportKind::AcpStdio | AgentTransportKind::InteractiveCli => {
+                    assert!(p.default_command.is_some(), "{} missing command", p.id);
+                }
+                AgentTransportKind::OpenAiHttp => {
+                    assert!(p.default_endpoint.is_some(), "{} missing endpoint", p.id);
+                }
+            }
+        }
+        assert_eq!(preset_by_id("zeroclaw").unwrap().transport, AgentTransportKind::AcpStdio);
+        assert_eq!(preset_by_id("ollama").unwrap().transport, AgentTransportKind::OpenAiHttp);
+        assert!(preset_by_id("missing").is_none());
+    }
 
     #[test]
     fn request_frame() {

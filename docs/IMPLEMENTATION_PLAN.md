@@ -164,27 +164,23 @@ flowchart LR
 
 ---
 
-## Phase 4: ZeroClaw agent
+## Phase 4: Pluggable AI Agents
 
-**Goal:** install, configure, and chat with the on-device AI agent from the GUI.
+**Goal:** let users pick, configure, and chat with whichever AI agent fits their Pi (ZeroClaw, Ollama, OpenClaw / generic ACP, OpenAI-compatible servers, or a custom CLI).
 
 | # | Task | Notes |
 |---|---|---|
-| 4.1 | Recipe `zeroclaw-install`: arch detection, `install.sh --prebuilt --skip-quickstart`, PATH, `loginctl enable-linger` | armv6 → source build warning / unsupported notice |
-| 4.2 | Provider setup form → `zeroclaw quickstart --model-provider … --model … --api-key …` (key via stdin/env, never on the command line, which is visible in `ps`) | Validate key with a test prompt |
-| 4.3 | `pinas-agent`: ACP JSON-RPC 2.0 client (`initialize`, `session/new`, `session/prompt`, `session/stop`), generic over `AsyncRead + AsyncWrite` | Fake-server tests |
-| 4.4 | Chat UI: streaming messages, markdown rendering, code blocks, stop button, session list, agent alias picker | |
-| 4.5 | Settings: render forms from `zeroclaw config schema` (JSON Schema → form), secrets masked | |
-| 4.6 | Service panel: `zeroclaw service install/start/stop/status`, live `service logs` | |
-| 4.7 | Health: `zeroclaw doctor` / `status` card on the dashboard | |
-| 4.8 | Cron & skills manager UI (`zeroclaw cron`, `zeroclaw skills`) | |
-| 4.9 | Optional web gateway access via SSH local port-forward (`127.0.0.1` only) | |
-| 4.10 | Update check → `zeroclaw update` | |
+| 4.1 | Agent preset registry & profile selector (`pinas-agent`, `AgentTransportKind`, `AgentPreset`, `AgentProfile`) | ZeroClaw, Generic ACP, Ollama, OpenAI-compatible, Custom CLI ([ADR-0004](adr/0004-pluggable-agent-backends.md)) |
+| 4.2 | ZeroClaw preset: `zeroclaw-install` recipe, provider setup (`quickstart` via stdin), schema-driven settings, service panel, `doctor`/`cron`/`skills`, optional gateway tunnel | Optional first-class preset |
+| 4.3 | Generic ACP client (`pinas-agent`): JSON-RPC 2.0 (`initialize`, `session/new`, `session/prompt`, `session/stop`) over `AsyncRead + AsyncWrite` | Works with ZeroClaw, OpenClaw, Claude Code, Gemini CLI, Codex, etc. |
+| 4.4 | OpenAI-compatible HTTP client (`ollama`, `llama.cpp`, `vLLM`, `LM Studio`, `OpenRouter`) with optional SSH local port-forward | Zero open ports for local models |
+| 4.5 | Custom CLI preset: launch any user-defined agent command inside the SSH PTY terminal | Full escape hatch |
+| 4.6 | Unified Chat UI: streaming messages, markdown/code blocks, stop button, session list, per-device agent switcher | |
 
 **Exit criteria**
-- [ ] From a fresh Pi: install ZeroClaw, set a provider, and send a first chat message in under 3 minutes
-- [ ] No network port is opened on the Pi for chat (verified with `ss -tlnp` before and after)
-- [ ] The API key never appears in process lists, logs, or the PiNAS database
+- [ ] Users can choose between ZeroClaw, Generic ACP, Ollama, OpenAI-compatible, or a Custom CLI per device
+- [ ] ACP chat opens zero network ports on the Pi (verified with `ss -tlnp`)
+- [ ] API keys never appear in process lists, logs, or the PiNAS SQLite database
 
 ---
 

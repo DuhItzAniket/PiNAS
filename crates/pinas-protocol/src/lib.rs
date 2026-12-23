@@ -556,6 +556,288 @@ pub enum TerminalEvent {
     },
 }
 
+// ───────────────────────── Pluggable AI Agent types (ADR-0004) ─────────────────────────
+
+/// Transport protocol used to talk to a user-selected AI agent backend.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentTransportKind {
+    /// JSON-RPC 2.0 (ACP) over an SSH exec channel's stdin/stdout (zero open ports).
+    AcpStdio,
+    /// OpenAI-compatible HTTP chat API (e.g. Ollama, llama.cpp, vLLM, OpenRouter).
+    OpenAiHttp,
+    /// Any interactive CLI launched inside PiNAS's SSH PTY terminal.
+    InteractiveCli,
+}
+
+/// Built-in AI agent backend preset surfaced in the agent selector UI.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentPreset {
+    /// Stable preset identifier (e.g. `zeroclaw`, `ollama`, `generic-acp`).
+    pub id: String,
+    /// Display name.
+    pub name: String,
+    /// Short description of how it runs and when to pick it.
+    pub summary: String,
+    /// Transport used to connect.
+    pub transport: AgentTransportKind,
+    /// Default command launched on the Pi for `acp_stdio` / `interactive_cli`.
+    pub default_command: Option<String>,
+    /// Default HTTP base URL for `openai_http`.
+    pub default_endpoint: Option<String>,
+    /// Optional built-in install recipe id (e.g. `zeroclaw-install`).
+    pub install_recipe: Option<String>,
+    /// Recommended minimum RAM on the Pi in MiB.
+    pub min_ram_mb: u32,
+    /// Plain-language hardware recommendation.
+    pub recommended_for: String,
+}
+
+/// User-configured AI agent profile attached to a device.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentProfile {
+    /// Profile identifier.
+    pub id: String,
+    /// Base preset id (`zeroclaw`, `generic-acp`, `ollama`, `openai-compatible`, `custom-cli`).
+    pub preset_id: String,
+    /// Display name chosen by the user.
+    pub name: String,
+    /// Transport used to connect.
+    pub transport: AgentTransportKind,
+    /// Command executed over SSH (for `acp_stdio` / `interactive_cli`).
+    pub command: Option<String>,
+    /// HTTP base URL (for `openai_http`).
+    pub endpoint: Option<String>,
+    /// Optional default model identifier.
+    pub model: Option<String>,
+}
+
+// ───────────────────────── Phase 2: Control types ─────────────────────────
+
+/// Decoded Raspberry Pi firmware throttling flags from `vcgencmd get_throttled`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ThrottleFlags {
+    /// Bit 0: under-voltage detected right now.
+    pub under_voltage_now: bool,
+    /// Bit 1: ARM frequency capped right now.
+    pub arm_freq_capped_now: bool,
+    /// Bit 2: currently throttled.
+    pub throttled_now: bool,
+    /// Bit 3: soft temperature limit active right now.
+    pub soft_temp_limit_now: bool,
+    /// Bit 16: under-voltage occurred since boot.
+    pub under_voltage_occurred: bool,
+    /// Bit 17: ARM frequency capping occurred since boot.
+    pub arm_freq_capped_occurred: bool,
+    /// Bit 18: throttling occurred since boot.
+    pub throttled_occurred: bool,
+    /// Bit 19: soft temperature limit occurred since boot.
+    pub soft_temp_limit_occurred: bool,
+    /// Plain-language warnings derived from active and historical flags.
+    pub warnings: Vec<String>,
+}
+
+/// Usage summary for one mounted filesystem.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DiskUsage {
+    /// Mount point (e.g. `/`, `/boot/firmware`).
+    pub mount: String,
+    /// Source device or filesystem name.
+    pub filesystem: String,
+    /// Used space in GiB.
+    pub used_gb: f64,
+    /// Total space in GiB.
+    pub total_gb: f64,
+    /// Used percentage (0–100).
+    pub used_pct: u8,
+}
+
+/// Live system telemetry sample collected from a Pi.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TelemetrySnapshot {
+    /// CPU utilization percentage (0.0–100.0).
+    pub cpu_pct: f32,
+    /// 1-minute load average.
+    pub load_1m: f32,
+    /// 5-minute load average.
+    pub load_5m: f32,
+    /// 15-minute load average.
+    pub load_15m: f32,
+    /// SoC temperature in Celsius, if exposed by thermal sysfs.
+    pub temp_c: Option<f32>,
+    /// Raw bitmask from `vcgencmd get_throttled`, if available.
+    pub throttled_raw: Option<u32>,
+    /// Decoded firmware throttle flags and plain-language warnings.
+    pub throttle_flags: ThrottleFlags,
+    /// Used RAM in MiB (`MemTotal - MemAvailable`).
+    pub ram_used_mb: u64,
+    /// Total RAM in MiB.
+    pub ram_total_mb: u64,
+    /// Used swap in MiB.
+    pub swap_used_mb: u64,
+    /// Total swap in MiB.
+    pub swap_total_mb: u64,
+    /// System uptime in seconds.
+    pub uptime_secs: u64,
+    /// Mounted real filesystems.
+    pub disks: Vec<DiskUsage>,
+    /// Cumulative received bytes across non-loopback interfaces.
+    pub net_rx_bytes: u64,
+    /// Cumulative transmitted bytes across non-loopback interfaces.
+    pub net_tx_bytes: u64,
+    /// Sample timestamp (RFC3339).
+    pub sampled_at: String,
+}
+
+/// One systemd service unit row.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServiceInfo {
+    /// Unit name (e.g. `ssh.service`, `NetworkManager.service`).
+    pub unit: String,
+    /// Load state (`loaded`, `not-found`, `masked`, ...).
+    pub load_state: String,
+    /// Active state (`active`, `inactive`, `failed`, ...).
+    pub active_state: String,
+    /// Sub state (`running`, `exited`, `dead`, ...).
+    pub sub_state: String,
+    /// Human-readable unit description.
+    pub description: String,
+}
+
+/// Action to run on a systemd service unit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ServiceAction {
+    /// Start the unit now.
+    Start,
+    /// Stop the unit now.
+    Stop,
+    /// Restart the unit now.
+    Restart,
+    /// Enable the unit at boot.
+    Enable,
+    /// Disable the unit at boot.
+    Disable,
+}
+
+impl ServiceAction {
+    /// Canonical `systemctl` verb.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Start => "start",
+            Self::Stop => "stop",
+            Self::Restart => "restart",
+            Self::Enable => "enable",
+            Self::Disable => "disable",
+        }
+    }
+}
+
+/// Summary of an `apt` package.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PackageSummary {
+    /// Debian package name.
+    pub name: String,
+    /// Installed version, if installed.
+    pub version: Option<String>,
+    /// One-line package summary.
+    pub summary: String,
+    /// Whether currently installed on the Pi.
+    pub installed: bool,
+}
+
+/// Curated recommended app offered in the Packages tab.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecommendedApp {
+    /// Short catalog id.
+    pub id: String,
+    /// Debian package name to install.
+    pub package: String,
+    /// Friendly display name.
+    pub name: String,
+    /// One-line description.
+    pub summary: String,
+    /// Category label (`Monitoring`, `Utilities`, `NAS`, `Security`).
+    pub category: String,
+}
+
+/// One file or directory returned by SFTP directory listing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileEntry {
+    /// Base filename.
+    pub name: String,
+    /// Normalized absolute POSIX path.
+    pub path: String,
+    /// True for directories.
+    pub is_dir: bool,
+    /// Size in bytes.
+    pub size: u64,
+    /// POSIX mode bits if reported.
+    pub permissions: Option<u32>,
+    /// Modification Unix timestamp (seconds) if reported.
+    pub modified: Option<u64>,
+}
+
+/// Parameters for querying `journalctl`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LogQuery {
+    /// Optional systemd unit filter (e.g. `NetworkManager.service`).
+    pub unit: Option<String>,
+    /// Optional syslog priority (`emerg`..`debug`).
+    pub priority: Option<String>,
+    /// Optional time window (`boot`, `15 min ago`, `1 hour ago`, `today`, ...).
+    pub since: Option<String>,
+    /// Maximum lines to return (clamped server-side).
+    pub lines: u32,
+}
+
+/// Structured hardware/boot toggle parsed from `config.txt`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BootToggle {
+    /// Stable toggle key (e.g. `i2c`, `spi`, `uart`, `audio`, `camera`, `arm_boost`, `usb_gadget`).
+    pub key: String,
+    /// Friendly label.
+    pub label: String,
+    /// Short explanation.
+    pub description: String,
+    /// Whether currently enabled in `config.txt`.
+    pub enabled: bool,
+}
+
+/// Raspberry Pi boot configuration (`config.txt`) and its saved backups.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BootConfig {
+    /// Active file path on the Pi (`/boot/firmware/config.txt` or `/boot/config.txt`).
+    pub path: String,
+    /// Full raw file contents.
+    pub raw: String,
+    /// Parsed structured toggles.
+    pub toggles: Vec<BootToggle>,
+    /// Available backup filenames under `/var/lib/pinas/backups/`.
+    pub backups: Vec<String>,
+}
+
+/// Core OS settings displayed in the System tab.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SystemSettings {
+    /// Current hostname.
+    pub hostname: String,
+    /// Current IANA timezone (e.g. `Asia/Kolkata`).
+    pub timezone: String,
+    /// Current Wi-Fi regulatory domain ISO country code, if set (e.g. `IN`).
+    pub wifi_country: Option<String>,
+}
+
+/// Power action executed on a Pi.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PowerAction {
+    /// Reboot the board.
+    Reboot,
+    /// Shut down the board safely.
+    Shutdown,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -9,7 +9,7 @@
 <h3>A friendly, cross-platform control center for Raspberry Pi boards — no terminal required.</h3>
 
 <p>
-  Onboard your Pi in seconds, reach it over <strong>Wi-Fi, USB cable, or its own hotspot</strong>, manage NAS shares and system services, and chat with the on-device <strong>ZeroClaw</strong> AI agent — all from one native Rust app on <strong>Windows · macOS · Linux · Android · iOS</strong>.
+  Onboard your Pi in seconds, reach it over <strong>Wi-Fi, USB cable, or its own hotspot</strong>, manage services, files, and NAS shares, and plug in your choice of <strong>AI agent</strong> (ZeroClaw, Ollama, OpenClaw/ACP, or your own) — all from one native Rust app on <strong>Windows · macOS · Linux · Android · iOS</strong>.
 </p>
 
 <p>
@@ -37,8 +37,8 @@
 ---
 
 > [!NOTE]
-> **Current milestone — Phase 1: Connect MVP**
-> PiNAS now supports real **device discovery** (USB gadget, mDNS, hostname, subnet scan), **TOFU host-key verification**, **Ed25519 SSH key onboarding** with **OS keychain secret storage**, **multi-endpoint failover**, live **hardware/OS inventory**, a **4-step GUI onboarding wizard**, and a built-in **`xterm.js` SSH terminal** — alongside the headless `pinas` CLI.
+> **Current milestone — Phase 2: Control**
+> PiNAS includes real **onboarding, SSH/SFTP/PTY, failover, and terminal** *(Phase 1)* plus **live telemetry & throttling warnings, systemd services, `apt` packages, SFTP file browser, `journalctl` logs, `config.txt` editor with backups, system settings**, and a **pluggable AI agent preset registry** *(bring ZeroClaw, Ollama, OpenClaw/ACP, OpenAI-compatible servers, or any custom CLI)*.
 
 > [!TIP]
 > **Already running ZeroClaw on your Pi?** Follow the [ZeroClaw Terminal Guide](docs/guides/zeroclaw-terminal.md) to pick a provider, chat from your terminal, or tunnel the web dashboard over SSH.
@@ -90,10 +90,11 @@ Raspberry Pis make brilliant home servers, NAS boxes, and edge AI nodes — yet 
       </ul>
     </td>
     <td width="50%" valign="top">
-      <h3>🤖 ZeroClaw AI Agent & NAS Roadmap</h3>
+      <h3>🤖 Pluggable AI Agents & NAS Roadmap</h3>
       <ul>
-        <li><strong>ZeroClaw</strong> integration via its native <code>zeroclaw acp</code> JSON-RPC stdio interface — <strong>zero open ports</strong> on your network.</li>
-        <li>Upcoming phases: live telemetry dashboard, SFTP file browser, systemd/apt manager <em>(Phase 2)</em>, Samba/NFS NAS wizard <em>(Phase 5)</em>, SD card flashing with cloud-init <em>(Phase 6)</em>, and mobile polish <em>(Phase 7)</em>.</li>
+        <li><strong>Bring your own agent</strong> — choose between <strong>ZeroClaw</strong>, any <strong>ACP</strong> CLI (OpenClaw, Claude Code, Gemini CLI, Codex), <strong>Ollama</strong>, <strong>OpenAI-compatible</strong> APIs, or a custom CLI (<a href="docs/adr/0004-pluggable-agent-backends.md">ADR-0004</a>).</li>
+        <li><strong>Zero open ports</strong> for ACP chat (runs over SSH stdio) and localhost HTTP tunnels.</li>
+        <li>Coming next: interactive recipe runner &amp; rollback <em>(Phase 3)</em>, unified Agent chat UI <em>(Phase 4)</em>, Samba/NFS NAS wizard <em>(Phase 5)</em>, SD card flashing <em>(Phase 6)</em>, and mobile polish <em>(Phase 7)</em>.</li>
       </ul>
     </td>
   </tr>
@@ -114,7 +115,7 @@ flowchart LR
         SSH["pinas-ssh<br/>(russh + SFTP + PTY)"]
         DISC["pinas-discovery<br/>(mDNS · USB · scan)"]
         STORE["pinas-store<br/>(SQLite + OS keychain)"]
-        AG["pinas-agent<br/>(ZeroClaw ACP client)"]
+        AG["pinas-agent<br/>(Pluggable ACP / HTTP / CLI)"]
         UI <--> IPC <--> CORE
         CORE --> SSH & DISC & STORE & AG
     end
@@ -122,7 +123,7 @@ flowchart LR
     subgraph Pi["Raspberry Pi (Stock Pi OS)"]
         SSHD["sshd"]
         SYS["systemd · NetworkManager<br/>apt · Samba · disks"]
-        ZC["ZeroClaw agent"]
+        ZC["Your AI agent<br/>(ZeroClaw · Ollama · ACP · CLI)"]
         SSHD --> SYS & ZC
     end
 
@@ -131,7 +132,7 @@ flowchart LR
 
 **Core design commitments:**
 1. **Agentless first** — works against a stock Raspberry Pi OS image over SSH (`pinasd` companion is optional).
-2. **Zero open ports** — SFTP, terminal PTY, telemetry, and ZeroClaw ACP chat all tunnel inside SSH.
+2. **Zero open ports** — SFTP, terminal PTY, telemetry, and ACP agent chat all tunnel inside SSH.
 3. **Pure-Rust transport** — `russh` + `ring` (no OpenSSL / `libssh2`), enforced in CI by `cargo-deny` so Android & iOS cross-compile cleanly.
 4. **Reversible by default** — snapshots + watchdog rollback on network/boot edits.
 5. **CLI parity** — `pinas-cli` drives the exact same `pinas-core` engine as the GUI.
@@ -146,9 +147,9 @@ flowchart LR
 |---|---|:-:|---|
 | **0** | **[Foundations](https://github.com/DuhItzAniket/PiNAS/issues/1)** | ✅ | Rust workspace, ADRs, `cargo-deny`, Tauri 2 + Leptos shell, Windows/Linux/Android APK builds |
 | **1** | **[Connect](https://github.com/DuhItzAniket/PiNAS/issues/2)** | ✅ | SQLite + OS keychain vault, `russh` SSH/SFTP/PTY, Ed25519 onboarding, discovery, failover, 4-step GUI wizard, `xterm.js`, `pinas` CLI |
-| **2** | **[Control](https://github.com/DuhItzAniket/PiNAS/issues/3)** | 🔜 | Live telemetry dashboard, systemd services, `apt` packages, SFTP file browser, `journalctl` logs, `config.txt` editor |
-| **3** | **[Network](https://github.com/DuhItzAniket/PiNAS/issues/4)** | 📋 | Interactive recipe runner, Wi-Fi/hotspot/USB UI, QR hotspot join, watchdog auto-rollback |
-| **4** | **[Agent](https://github.com/DuhItzAniket/PiNAS/issues/5)** | 📋 | One-click ZeroClaw setup, schema-driven settings, streaming ACP chat, cron & skills |
+| **2** | **[Control](https://github.com/DuhItzAniket/PiNAS/issues/3)** | ✅ | Live telemetry & sparklines, throttling warnings, systemd services, `apt` packages, SFTP file browser, `journalctl` logs, `config.txt` editor with backups, system settings |
+| **3** | **[Network](https://github.com/DuhItzAniket/PiNAS/issues/4)** | 🔜 | Interactive recipe runner, Wi-Fi/hotspot/USB UI, QR hotspot join, watchdog auto-rollback |
+| **4** | **[Pluggable Agents](https://github.com/DuhItzAniket/PiNAS/issues/5)** | 📋 | User-selectable AI backends (ZeroClaw, Generic ACP, Ollama, OpenAI-compatible, Custom CLI), unified streaming chat UI |
 | **5** | **[NAS](https://github.com/DuhItzAniket/PiNAS/issues/6)** | 📋 | Disk wizard, UUID mounts, Samba/NFS shares, SMART health, Time Machine |
 | **6** | **[Flash](https://github.com/DuhItzAniket/PiNAS/issues/7)** | 📋 | Desktop OS downloader, elevated raw SD writer, cloud-init pre-configuration |
 | **7** | **[Mobile](https://github.com/DuhItzAniket/PiNAS/issues/8)** | 📋 | Android Keystore & MulticastLock, iOS Keychain & Bonjour, QR device pairing |
