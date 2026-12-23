@@ -3,6 +3,8 @@
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [SemVer](https://semver.org/).
 
 ## [Unreleased]
+### Changed
+- Switched project license from `MIT OR Apache-2.0` to **Apache-2.0** (`LICENSE`).
 ### Added
 - **Pluggable AI Agent Architecture (ADR-0004)**
   - `docs/adr/0004-pluggable-agent-backends.md`, updated `docs/adr/0003-zeroclaw-acp.md`, `docs/ARCHITECTURE.md`, `docs/IMPLEMENTATION_PLAN.md` (Phase 4 → Pluggable AI Agents), and `README.md`

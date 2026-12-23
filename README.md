@@ -19,7 +19,7 @@
   <img src="https://img.shields.io/badge/Rust-1.89%2B-dea584?logo=rust" alt="Rust 1.89+" />
   <img src="https://img.shields.io/badge/UI-Tauri%202%20%2B%20Leptos-24c8db?logo=tauri" alt="Tauri 2 + Leptos" />
   <img src="https://img.shields.io/badge/Platforms-Win%20%7C%20macOS%20%7C%20Linux%20%7C%20Android%20%7C%20iOS-3b82f6" alt="Platforms" />
-  <a href="LICENSE-MIT"><img src="https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-1f9d55" alt="License" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-1f9d55" alt="License" /></a>
 </p>
 
 <p>
@@ -245,4 +245,4 @@ See the full capability table in **[docs/BOARD_SUPPORT.md](docs/BOARD_SUPPORT.md
 
 ## License
 
-Dual-licensed under either **[MIT](LICENSE-MIT)** or **[Apache-2.0](LICENSE-APACHE)**, at your option.
+Licensed under the **[Apache License, Version 2.0](LICENSE)**.

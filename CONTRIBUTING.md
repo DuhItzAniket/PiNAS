@@ -33,4 +33,4 @@ For recipe changes, also run `bash -n` and `shellcheck -S warning` on the script
 - Commit messages: [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, `recipe:` …).
 
 ## License
-By contributing, you agree your contributions are dual-licensed under MIT OR Apache-2.0, without additional terms.
+By contributing, you agree your contributions are licensed under the [Apache License, Version 2.0](LICENSE), without additional terms.
