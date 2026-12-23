@@ -481,6 +481,120 @@ impl SshSession {
 
         Ok(PtyShell { write_half, output: Mutex::new(Some(rx)) })
     }
+
+    /// Spawn a remote command without a PTY, exposing line-delimited stdout/stderr and stdin.
+    /// Used by `acp_stdio` AI agents (JSON-RPC 2.0 over SSH with zero open network ports).
+    pub async fn spawn_stdio(&self, command: &str) -> Result<StdioProcess, SshError> {
+        let channel =
+            self.handle.channel_open_session().await.map_err(|e| SshError::Channel(e.to_string()))?;
+        channel.exec(true, command).await.map_err(|e| SshError::Channel(e.to_string()))?;
+        let (mut read_half, write_half) = channel.split();
+        let (tx, rx) = mpsc::unbounded_channel();
+
+        tokio::spawn(async move {
+            let mut out_buf = Vec::<u8>::new();
+            let mut err_buf = Vec::<u8>::new();
+            let mut exit_code = None;
+
+            let flush_lines = |buf: &mut Vec<u8>, is_err: bool, tx: &mpsc::UnboundedSender<StdioEvent>| {
+                while let Some(pos) = buf.iter().position(|&b| b == b'\n') {
+                    let line_bytes: Vec<u8> = buf.drain(..=pos).collect();
+                    let line = String::from_utf8_lossy(&line_bytes).trim_end_matches(['\r', '\n']).to_owned();
+                    let ev = if is_err { StdioEvent::StderrLine(line) } else { StdioEvent::StdoutLine(line) };
+                    if tx.send(ev).is_err() {
+                        return false;
+                    }
+                }
+                true
+            };
+
+            while let Some(msg) = read_half.wait().await {
+                match msg {
+                    ChannelMsg::Data { data } => {
+                        out_buf.extend_from_slice(&data);
+                        if !flush_lines(&mut out_buf, false, &tx) {
+                            return;
+                        }
+                    }
+                    ChannelMsg::ExtendedData { data, ext: 1 } => {
+                        err_buf.extend_from_slice(&data);
+                        if !flush_lines(&mut err_buf, true, &tx) {
+                            return;
+                        }
+                    }
+                    ChannelMsg::ExitStatus { exit_status } => exit_code = Some(exit_status as i32),
+                    ChannelMsg::Eof | ChannelMsg::Close => break,
+                    _ => {}
+                }
+            }
+            if !out_buf.is_empty() {
+                let _ = tx.send(StdioEvent::StdoutLine(
+                    String::from_utf8_lossy(&out_buf).trim_end_matches(['\r', '\n']).to_owned(),
+                ));
+            }
+            if !err_buf.is_empty() {
+                let _ = tx.send(StdioEvent::StderrLine(
+                    String::from_utf8_lossy(&err_buf).trim_end_matches(['\r', '\n']).to_owned(),
+                ));
+            }
+            let _ = tx.send(StdioEvent::Closed(exit_code));
+        });
+
+        Ok(StdioProcess { write_half, events: Mutex::new(Some(rx)) })
+    }
+
+    /// Open a `direct-tcpip` SSH tunnel stream to `host:port` as seen from the Pi.
+    pub async fn open_direct_tcpip(
+        &self,
+        host: &str,
+        port: u16,
+    ) -> Result<russh::ChannelStream<client::Msg>, SshError> {
+        let channel = self
+            .handle
+            .channel_open_direct_tcpip(host, u32::from(port), "127.0.0.1", 0)
+            .await
+            .map_err(|e| SshError::Channel(format!("direct-tcpip tunnel failed: {e}")))?;
+        Ok(channel.into_stream())
+    }
+}
+
+/// Event emitted by a non-PTY [`StdioProcess`] (e.g. an ACP JSON-RPC agent).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StdioEvent {
+    /// One stdout line (without trailing newline).
+    StdoutLine(String),
+    /// One stderr line (without trailing newline).
+    StderrLine(String),
+    /// Remote process exited or closed.
+    Closed(Option<i32>),
+}
+
+/// Handle to a running non-PTY remote process communicating over line-oriented stdio.
+pub struct StdioProcess {
+    write_half: russh::ChannelWriteHalf<client::Msg>,
+    events: Mutex<Option<mpsc::UnboundedReceiver<StdioEvent>>>,
+}
+
+impl StdioProcess {
+    /// Take ownership of the line event receiver (can only be called once).
+    pub fn take_events(&self) -> Option<mpsc::UnboundedReceiver<StdioEvent>> {
+        self.events.lock().ok().and_then(|mut g| g.take())
+    }
+
+    /// Write one line to the process's stdin (appending `\n` if not already present).
+    pub async fn write_line(&self, line: &str) -> Result<(), SshError> {
+        let mut bytes = line.as_bytes().to_vec();
+        if !bytes.ends_with(b"\n") {
+            bytes.push(b'\n');
+        }
+        self.write_half.data_bytes(bytes).await.map_err(|e| SshError::Channel(e.to_string()))
+    }
+
+    /// Close stdin and shut down the remote process channel.
+    pub async fn close(&self) -> Result<(), SshError> {
+        let _ = self.write_half.eof().await;
+        self.write_half.close().await.map_err(|e| SshError::Channel(e.to_string()))
+    }
 }
 
 /// Output chunk emitted by an active [`PtyShell`].

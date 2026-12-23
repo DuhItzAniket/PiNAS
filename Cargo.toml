@@ -37,6 +37,8 @@ rand = "0.10"
 zeroize = { version = "1", features = ["derive"] }
 base64 = "0.22"
 qrcodegen = "1.8"
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
+webpki-roots = "1"
 
 pinas-protocol = { path = "crates/pinas-protocol" }
 pinas-boards = { path = "crates/pinas-boards" }

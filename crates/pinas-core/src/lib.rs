@@ -4,6 +4,7 @@
 //! `docs/ARCHITECTURE.md` §5): device management, multi-endpoint `SessionPool`,
 //! live inventory, secret redaction, and the embedded board/recipe catalog.
 
+pub mod agents;
 pub mod control;
 pub mod inventory;
 pub mod manager;

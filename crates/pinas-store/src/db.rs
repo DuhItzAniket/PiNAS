@@ -5,7 +5,10 @@
 
 use directories::ProjectDirs;
 use jiff::Timestamp;
-use pinas_protocol::{AuditEntry, AuthMethod, DeviceId, DeviceInventory, Endpoint, EndpointKind};
+use pinas_protocol::{
+    AgentProfile, AgentTransportKind, AuditEntry, AuthMethod, DeviceId, DeviceInventory, Endpoint,
+    EndpointKind,
+};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -64,6 +67,23 @@ CREATE TABLE IF NOT EXISTS audit_events (
     command     TEXT NOT NULL,
     exit_code   INTEGER,
     created_at  TEXT NOT NULL
+);
+"#;
+
+const SCHEMA_V2: &str = r#"
+CREATE TABLE IF NOT EXISTS agent_profiles (
+    id              TEXT PRIMARY KEY,
+    device_id       TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+    preset_id       TEXT NOT NULL,
+    name            TEXT NOT NULL,
+    transport       TEXT NOT NULL,
+    command         TEXT,
+    endpoint        TEXT,
+    model           TEXT,
+    via_ssh_tunnel  INTEGER NOT NULL DEFAULT 0,
+    api_key_stored  INTEGER NOT NULL DEFAULT 0,
+    is_default      INTEGER NOT NULL DEFAULT 0,
+    created_at      TEXT NOT NULL
 );
 "#;
 
@@ -182,6 +202,13 @@ impl Store {
             conn.execute_batch(SCHEMA_V1)?;
             conn.execute(
                 "INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (1, ?1)",
+                params![now_rfc3339()],
+            )?;
+        }
+        if version < 2 {
+            conn.execute_batch(SCHEMA_V2)?;
+            conn.execute(
+                "INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (2, ?1)",
                 params![now_rfc3339()],
             )?;
         }
@@ -520,6 +547,115 @@ impl Store {
         }
         Ok(out)
     }
+
+    /// List saved AI agent profiles for `device_id`.
+    pub fn list_agent_profiles(&self, device_id: &DeviceId) -> Result<Vec<AgentProfile>, StoreError> {
+        let conn = self.lock()?;
+        let mut stmt = conn.prepare(
+            "SELECT id, device_id, preset_id, name, transport, command, endpoint, model, via_ssh_tunnel, api_key_stored, is_default
+             FROM agent_profiles WHERE device_id = ?1 ORDER BY is_default DESC, created_at ASC",
+        )?;
+        let rows = stmt.query_map(params![device_id.0.to_string()], row_to_agent_profile)?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r?);
+        }
+        Ok(out)
+    }
+
+    /// Insert or update an AI agent profile (API keys are stored only in `SecretVault`).
+    pub fn upsert_agent_profile(&self, profile: &AgentProfile) -> Result<(), StoreError> {
+        let device_id =
+            profile.device_id.ok_or_else(|| StoreError::Corrupt("agent profile missing device_id".into()))?;
+        let conn = self.lock()?;
+        if profile.is_default {
+            conn.execute(
+                "UPDATE agent_profiles SET is_default = 0 WHERE device_id = ?1",
+                params![device_id.0.to_string()],
+            )?;
+        }
+        conn.execute(
+            "INSERT INTO agent_profiles (id, device_id, preset_id, name, transport, command, endpoint, model, via_ssh_tunnel, api_key_stored, is_default, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+             ON CONFLICT(id) DO UPDATE SET
+               preset_id = excluded.preset_id,
+               name = excluded.name,
+               transport = excluded.transport,
+               command = excluded.command,
+               endpoint = excluded.endpoint,
+               model = excluded.model,
+               via_ssh_tunnel = excluded.via_ssh_tunnel,
+               api_key_stored = excluded.api_key_stored,
+               is_default = excluded.is_default",
+            params![
+                profile.id,
+                device_id.0.to_string(),
+                profile.preset_id,
+                profile.name,
+                transport_to_str(profile.transport),
+                profile.command,
+                profile.endpoint,
+                profile.model,
+                i32::from(profile.via_ssh_tunnel),
+                i32::from(profile.api_key_stored),
+                i32::from(profile.is_default),
+                now_rfc3339(),
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Delete an AI agent profile for `device_id`.
+    pub fn delete_agent_profile(&self, device_id: &DeviceId, profile_id: &str) -> Result<bool, StoreError> {
+        let conn = self.lock()?;
+        let n = conn.execute(
+            "DELETE FROM agent_profiles WHERE id = ?1 AND device_id = ?2",
+            params![profile_id, device_id.0.to_string()],
+        )?;
+        Ok(n > 0)
+    }
+}
+
+fn transport_to_str(t: AgentTransportKind) -> &'static str {
+    match t {
+        AgentTransportKind::AcpStdio => "acp_stdio",
+        AgentTransportKind::OpenAiHttp => "openai_http",
+        AgentTransportKind::InteractiveCli => "interactive_cli",
+    }
+}
+
+fn str_to_transport(s: &str) -> Result<AgentTransportKind, rusqlite::Error> {
+    match s {
+        "acp_stdio" => Ok(AgentTransportKind::AcpStdio),
+        "openai_http" => Ok(AgentTransportKind::OpenAiHttp),
+        "interactive_cli" => Ok(AgentTransportKind::InteractiveCli),
+        other => Err(rusqlite::Error::FromSqlConversionFailure(
+            4,
+            rusqlite::types::Type::Text,
+            Box::new(StoreError::Corrupt(format!("unknown agent transport `{other}`"))),
+        )),
+    }
+}
+
+fn row_to_agent_profile(r: &rusqlite::Row<'_>) -> rusqlite::Result<AgentProfile> {
+    let dev_s: String = r.get(1)?;
+    let device_id = Uuid::parse_str(&dev_s).map(DeviceId).map_err(|e| {
+        rusqlite::Error::FromSqlConversionFailure(1, rusqlite::types::Type::Text, Box::new(e))
+    })?;
+    let tr_s: String = r.get(4)?;
+    Ok(AgentProfile {
+        id: r.get(0)?,
+        device_id: Some(device_id),
+        preset_id: r.get(2)?,
+        name: r.get(3)?,
+        transport: str_to_transport(&tr_s)?,
+        command: r.get(5)?,
+        endpoint: r.get(6)?,
+        model: r.get(7)?,
+        via_ssh_tunnel: r.get::<_, i32>(8)? != 0,
+        api_key_stored: r.get::<_, i32>(9)? != 0,
+        is_default: r.get::<_, i32>(10)? != 0,
+    })
 }
 
 /// Current UTC timestamp in RFC3339 format.
@@ -670,5 +806,49 @@ mod tests {
         let cols: Vec<String> = stmt.query_map([], |r| r.get(1)).unwrap().map(Result::unwrap).collect();
         assert!(!cols.iter().any(|c| c.contains("password_value") || c.contains("private_key")));
         assert!(cols.contains(&"vault_ref".to_owned()));
+
+        let mut ap_stmt = conn.prepare("PRAGMA table_info(agent_profiles)").unwrap();
+        let ap_cols: Vec<String> = ap_stmt.query_map([], |r| r.get(1)).unwrap().map(Result::unwrap).collect();
+        assert!(!ap_cols.iter().any(|c| c == "api_key" || c == "secret" || c == "token"));
+        assert!(ap_cols.contains(&"api_key_stored".to_owned()));
+    }
+
+    #[test]
+    fn agent_profile_crud_and_cascade() {
+        let store = Store::open_in_memory().unwrap();
+        let id = DeviceId(Uuid::new_v4());
+        store
+            .upsert_device(&StoredDevice {
+                id,
+                name: "RP Zero".into(),
+                board_id: Some("pi-zero-2-w".into()),
+                os_release: None,
+                arch: Some("aarch64".into()),
+                hostname: "RP".into(),
+                created_at: now_rfc3339(),
+                last_seen: None,
+            })
+            .unwrap();
+        store
+            .upsert_agent_profile(&AgentProfile {
+                id: "p1".into(),
+                device_id: Some(id),
+                preset_id: "zeroclaw".into(),
+                name: "ZeroClaw".into(),
+                transport: AgentTransportKind::AcpStdio,
+                command: Some("~/.cargo/bin/zeroclaw acp".into()),
+                endpoint: None,
+                model: None,
+                via_ssh_tunnel: false,
+                api_key_stored: false,
+                is_default: true,
+            })
+            .unwrap();
+        let list = store.list_agent_profiles(&id).unwrap();
+        assert_eq!(list.len(), 1);
+        assert!(list[0].is_default);
+        assert_eq!(list[0].preset_id, "zeroclaw");
+        assert!(store.delete_agent_profile(&id, "p1").unwrap());
+        assert!(store.list_agent_profiles(&id).unwrap().is_empty());
     }
 }

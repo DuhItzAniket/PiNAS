@@ -11,6 +11,9 @@
 //! The JSON-RPC 2.0 framing layer below supports any `acp_stdio` agent launched
 //! inside an SSH exec channel with zero open network ports on the Pi.
 
+pub mod acp;
+pub mod openai;
+
 use pinas_protocol::{AgentPreset, AgentTransportKind};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

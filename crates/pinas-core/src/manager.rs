@@ -42,11 +42,11 @@ use zeroize::Zeroizing;
 
 /// Central application engine shared by `pinas-cli` and `apps/pinas-app`.
 pub struct PiNasCore {
-    store: Store,
-    vault: Arc<dyn SecretVault>,
+    pub(crate) store: Store,
+    pub(crate) vault: Arc<dyn SecretVault>,
     pool: SessionPool,
     catalog: Catalog,
-    redactor: SecretRedactor,
+    pub(crate) redactor: SecretRedactor,
 }
 
 impl PiNasCore {
@@ -454,7 +454,10 @@ impl PiNasCore {
 
     // ───────────────────────── Phase 2: Control ─────────────────────────
 
-    async fn connected_session(&self, id: &DeviceId) -> Result<(Arc<SshSession>, Endpoint), ErrorInfo> {
+    pub(crate) async fn connected_session(
+        &self,
+        id: &DeviceId,
+    ) -> Result<(Arc<SshSession>, Endpoint), ErrorInfo> {
         let (cred, eps, fp, auth) = self.load_conn_context(id)?;
         let params = ConnectParams {
             username: &cred.username,
@@ -1455,7 +1458,13 @@ PINAS_NET_EOF
         Ok(Some(pw))
     }
 
-    fn audit(&self, device_id: Option<&DeviceId>, action: &str, command: &str, exit_code: Option<i32>) {
+    pub(crate) fn audit(
+        &self,
+        device_id: Option<&DeviceId>,
+        action: &str,
+        command: &str,
+        exit_code: Option<i32>,
+    ) {
         let clean = self.redactor.scrub(command);
         let _ = self.store.append_audit(device_id, action, &clean, exit_code);
     }
@@ -1470,6 +1479,6 @@ fn default_priority(kind: pinas_protocol::EndpointKind) -> i32 {
     }
 }
 
-fn map_store_err(e: StoreError) -> ErrorInfo {
+pub(crate) fn map_store_err(e: StoreError) -> ErrorInfo {
     ErrorInfo::new(ErrorKind::Internal, e.to_string(), None)
 }

@@ -12,7 +12,10 @@
 pub mod client;
 pub mod keys;
 
-pub use client::{Auth, HostKeyPolicy, PtyShell, SshError, SshSession, TerminalChunk, probe_host_key};
+pub use client::{
+    Auth, HostKeyPolicy, PtyShell, SshError, SshSession, StdioEvent, StdioProcess, TerminalChunk,
+    probe_host_key,
+};
 pub use keys::{GeneratedKeypair, generate_ed25519_keypair};
 
 use pinas_protocol::Endpoint;

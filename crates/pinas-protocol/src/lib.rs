@@ -598,6 +598,9 @@ pub struct AgentPreset {
 pub struct AgentProfile {
     /// Profile identifier.
     pub id: String,
+    /// Owning device id.
+    #[serde(default)]
+    pub device_id: Option<DeviceId>,
     /// Base preset id (`zeroclaw`, `generic-acp`, `ollama`, `openai-compatible`, `custom-cli`).
     pub preset_id: String,
     /// Display name chosen by the user.
@@ -610,6 +613,108 @@ pub struct AgentProfile {
     pub endpoint: Option<String>,
     /// Optional default model identifier.
     pub model: Option<String>,
+    /// Whether HTTP requests are tunnelled through SSH `direct-tcpip` (zero open ports on Pi).
+    #[serde(default)]
+    pub via_ssh_tunnel: bool,
+    /// True when an API key is saved in the OS secret vault (never exposed here).
+    #[serde(default)]
+    pub api_key_stored: bool,
+    /// True if this is the default profile for the device.
+    #[serde(default)]
+    pub is_default: bool,
+}
+
+/// Request to create or update a per-device AI agent profile.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SaveAgentProfileRequest {
+    /// Existing profile id to update, or `None` to create a new profile.
+    pub id: Option<String>,
+    /// Owning device id.
+    pub device_id: DeviceId,
+    /// Base preset id.
+    pub preset_id: String,
+    /// Display name.
+    pub name: String,
+    /// Transport kind.
+    pub transport: AgentTransportKind,
+    /// Command for `acp_stdio` / `interactive_cli`.
+    pub command: Option<String>,
+    /// HTTP base URL for `openai_http`.
+    pub endpoint: Option<String>,
+    /// Optional default model name.
+    pub model: Option<String>,
+    /// Tunnel HTTP through SSH `direct-tcpip`.
+    pub via_ssh_tunnel: bool,
+    /// Optional API key to save in the OS secret vault (never logged or stored in SQLite).
+    pub api_key: Option<String>,
+    /// Mark as the device's default agent.
+    pub is_default: bool,
+}
+
+impl fmt::Debug for SaveAgentProfileRequest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SaveAgentProfileRequest")
+            .field("id", &self.id)
+            .field("device_id", &self.device_id)
+            .field("preset_id", &self.preset_id)
+            .field("name", &self.name)
+            .field("transport", &self.transport)
+            .field("command", &self.command)
+            .field("endpoint", &self.endpoint)
+            .field("model", &self.model)
+            .field("via_ssh_tunnel", &self.via_ssh_tunnel)
+            .field("api_key", &self.api_key.as_ref().map(|_| "[REDACTED]"))
+            .field("is_default", &self.is_default)
+            .finish()
+    }
+}
+
+/// Result of probing an agent profile's connectivity and version.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentProbeResult {
+    /// True if the backend responded cleanly.
+    pub ok: bool,
+    /// Reported agent/server name (e.g. `zeroclaw-acp`).
+    pub agent_name: Option<String>,
+    /// Reported agent/server version (e.g. `0.9.1`).
+    pub agent_version: Option<String>,
+    /// Transport probed.
+    pub transport: AgentTransportKind,
+    /// Plain-language details or available models.
+    pub details: String,
+}
+
+/// One message in a unified agent chat conversation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentChatMessage {
+    /// Role (`user`, `assistant`, or `system`).
+    pub role: String,
+    /// Plain text / markdown message body.
+    pub content: String,
+}
+
+/// Request to send a chat turn to an agent profile.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentChatRequest {
+    /// Target profile id.
+    pub profile_id: String,
+    /// Optional existing ACP session id to continue.
+    pub session_id: Option<String>,
+    /// Conversation history ending with the latest user message.
+    pub messages: Vec<AgentChatMessage>,
+}
+
+/// Response from one agent chat turn.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentChatReply {
+    /// ACP or conversation session identifier.
+    pub session_id: String,
+    /// Complete assistant reply text (redacted).
+    pub reply: String,
+    /// Streamed chunks received during generation (if any).
+    pub chunks: Vec<String>,
+    /// Optional tool/status notes reported by the agent.
+    pub tool_notes: Vec<String>,
 }
 
 // ───────────────────────── Phase 2: Control types ─────────────────────────
