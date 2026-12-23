@@ -1,9 +1,12 @@
-//! Pages for PiNAS (Phase 1: Connect MVP).
+//! Pages for PiNAS (Phase 2: Control + Pluggable AI Agents).
 
+mod agents;
+mod control;
 mod device_detail;
 mod devices;
 mod wizard;
 
+pub use agents::Agents;
 pub use device_detail::DeviceDetail;
 pub use devices::Devices;
 pub use wizard::AddWizard;
@@ -265,9 +268,9 @@ pub fn About() -> impl IntoView {
             </div>
             <div class="card stack">
                 <h3>"Roadmap"</h3>
-                <div class="sub">"Phase 1 · Connect MVP"</div>
+                <div class="sub">"Phase 2 · Control + Pluggable AI Agents"</div>
                 <div>
-                    "Real device onboarding, OS keychain secrets, SSH key bootstrap, multi-endpoint failover, and a built-in terminal."
+                    "Live telemetry & throttling alerts, systemd services, apt packages, SFTP file browser, journalctl logs, config.txt editor with backups, OS settings, power actions, and pluggable AI agent presets (ADR-0004)."
                 </div>
                 <div class="chip">"github.com/DuhItzAniket/PiNAS"</div>
             </div>

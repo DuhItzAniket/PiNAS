@@ -1,11 +1,12 @@
 use crate::AppState;
-use pinas_core::Catalog;
 use pinas_core::discovery::DiscoverOptions;
 use pinas_core::ssh::TerminalChunk;
+use pinas_core::{Catalog, PiNasCore};
 use pinas_protocol::{
-    AddDeviceRequest, AppInfo, AuditEntry, BoardSummary, DeviceId, DeviceInventory, DeviceSummary,
-    DiscoveredCandidate, Endpoint, EndpointKind, ErrorInfo, ErrorKind, ProbeHostResult, RecipeSummary,
-    TerminalEvent,
+    AddDeviceRequest, AgentPreset, AppInfo, AuditEntry, BoardSummary, BootConfig, DeviceId, DeviceInventory,
+    DeviceSummary, DiscoveredCandidate, Endpoint, EndpointKind, ErrorInfo, ErrorKind, ExecOutput, FileEntry,
+    LogQuery, PackageSummary, PowerAction, ProbeHostResult, RecipeSummary, RecommendedApp, ServiceAction,
+    ServiceInfo, SystemSettings, TelemetrySnapshot, TerminalEvent,
 };
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
@@ -191,10 +192,258 @@ pub fn identify_board(model: String) -> Option<BoardSummary> {
     Catalog::builtin().boards().identify(&model).map(pinas_core::board_summary)
 }
 
+#[tauri::command]
+pub fn list_agent_presets() -> Vec<AgentPreset> {
+    pinas_core::agent::builtin_presets()
+}
+
+// ───────────────────────── Phase 2: Control ─────────────────────────
+
+#[tauri::command]
+pub async fn get_telemetry(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+) -> Result<TelemetrySnapshot, ErrorInfo> {
+    state.core.get_telemetry(&device_id).await
+}
+
+#[tauri::command]
+pub async fn list_services(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+) -> Result<Vec<ServiceInfo>, ErrorInfo> {
+    state.core.list_services(&device_id).await
+}
+
+#[tauri::command]
+pub async fn control_service(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+    unit: String,
+    action: ServiceAction,
+) -> Result<ExecOutput, ErrorInfo> {
+    state.core.control_service(&device_id, &unit, action).await
+}
+
+#[tauri::command]
+pub fn recommended_apps() -> Vec<RecommendedApp> {
+    PiNasCore::recommended_apps()
+}
+
+#[tauri::command]
+pub async fn apt_search(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+    query: String,
+) -> Result<Vec<PackageSummary>, ErrorInfo> {
+    state.core.apt_search(&device_id, &query).await
+}
+
+#[tauri::command]
+pub async fn apt_update(state: State<'_, AppState>, device_id: DeviceId) -> Result<ExecOutput, ErrorInfo> {
+    state.core.apt_update(&device_id).await
+}
+
+#[tauri::command]
+pub async fn apt_upgrade(state: State<'_, AppState>, device_id: DeviceId) -> Result<ExecOutput, ErrorInfo> {
+    state.core.apt_upgrade(&device_id).await
+}
+
+#[tauri::command]
+pub async fn apt_install(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+    package: String,
+) -> Result<ExecOutput, ErrorInfo> {
+    state.core.apt_install(&device_id, &package).await
+}
+
+#[tauri::command]
+pub async fn apt_remove(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+    package: String,
+) -> Result<ExecOutput, ErrorInfo> {
+    state.core.apt_remove(&device_id, &package).await
+}
+
+#[tauri::command]
+pub async fn fetch_logs(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+    query: LogQuery,
+) -> Result<String, ErrorInfo> {
+    state.core.fetch_logs(&device_id, &query).await
+}
+
+#[tauri::command]
+pub async fn power_action(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+    action: PowerAction,
+) -> Result<(), ErrorInfo> {
+    state.core.power_action(&device_id, action).await
+}
+
+#[tauri::command]
+pub async fn wait_for_reconnect(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+    timeout_secs: Option<u64>,
+) -> Result<DeviceSummary, ErrorInfo> {
+    state.core.wait_for_reconnect(&device_id, timeout_secs.unwrap_or(90)).await
+}
+
+#[tauri::command]
+pub async fn files_list(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+    path: String,
+) -> Result<Vec<FileEntry>, ErrorInfo> {
+    state.core.files_list(&device_id, &path).await
+}
+
+#[tauri::command]
+pub async fn files_mkdir(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+    path: String,
+) -> Result<(), ErrorInfo> {
+    state.core.files_mkdir(&device_id, &path).await
+}
+
+#[tauri::command]
+pub async fn files_rename(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+    old_path: String,
+    new_path: String,
+) -> Result<(), ErrorInfo> {
+    state.core.files_rename(&device_id, &old_path, &new_path).await
+}
+
+#[tauri::command]
+pub async fn files_delete(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+    path: String,
+    is_dir: bool,
+) -> Result<(), ErrorInfo> {
+    state.core.files_delete(&device_id, &path, is_dir).await
+}
+
+#[tauri::command]
+pub async fn files_read_text(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+    path: String,
+) -> Result<String, ErrorInfo> {
+    state.core.files_read_text(&device_id, &path).await
+}
+
+#[tauri::command]
+pub async fn files_write_text(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+    path: String,
+    content: String,
+) -> Result<(), ErrorInfo> {
+    state.core.files_write_text(&device_id, &path, &content).await
+}
+
+#[tauri::command]
+pub async fn files_download(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+    remote_path: String,
+    local_path: String,
+) -> Result<u64, ErrorInfo> {
+    state.core.files_download(&device_id, &remote_path, &local_path).await
+}
+
+#[tauri::command]
+pub async fn files_upload(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+    local_path: String,
+    remote_path: String,
+) -> Result<u64, ErrorInfo> {
+    state.core.files_upload(&device_id, &local_path, &remote_path).await
+}
+
+#[tauri::command]
+pub async fn read_boot_config(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+) -> Result<BootConfig, ErrorInfo> {
+    state.core.read_boot_config(&device_id).await
+}
+
+#[tauri::command]
+pub async fn save_boot_config(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+    raw: String,
+) -> Result<BootConfig, ErrorInfo> {
+    state.core.save_boot_config(&device_id, &raw).await
+}
+
+#[tauri::command]
+pub async fn restore_boot_config(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+    backup_name: String,
+) -> Result<BootConfig, ErrorInfo> {
+    state.core.restore_boot_config(&device_id, &backup_name).await
+}
+
+#[tauri::command]
+pub async fn read_system_settings(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+) -> Result<SystemSettings, ErrorInfo> {
+    state.core.read_system_settings(&device_id).await
+}
+
+#[tauri::command]
+pub async fn set_hostname(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+    hostname: String,
+) -> Result<SystemSettings, ErrorInfo> {
+    state.core.set_hostname(&device_id, &hostname).await
+}
+
+#[tauri::command]
+pub async fn set_timezone(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+    timezone: String,
+) -> Result<SystemSettings, ErrorInfo> {
+    state.core.set_timezone(&device_id, &timezone).await
+}
+
+#[tauri::command]
+pub async fn set_wifi_country(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+    country_code: String,
+) -> Result<SystemSettings, ErrorInfo> {
+    state.core.set_wifi_country(&device_id, &country_code).await
+}
+
+#[tauri::command]
+pub async fn change_user_password(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+    new_password: String,
+) -> Result<(), ErrorInfo> {
+    state.core.change_user_password(&device_id, &new_password).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pinas_core::PiNasCore;
     use pinas_core::store::{MemoryVault, Store};
     use std::sync::Arc;
 
@@ -207,5 +456,10 @@ mod tests {
         assert!(list_recipes(Some("pi-zero-2-w".into())).unwrap().iter().all(|r| r.compat.is_some()));
         assert!(list_recipes(Some("nope".into())).is_err());
         assert_eq!(identify_board("Raspberry Pi Zero 2 W Rev 1.0".into()).unwrap().id, "pi-zero-2-w");
+        let presets = list_agent_presets();
+        assert_eq!(presets.len(), 5);
+        assert!(presets.iter().any(|p| p.id == "zeroclaw"));
+        assert!(presets.iter().any(|p| p.id == "ollama"));
+        assert!(!recommended_apps().is_empty());
     }
 }

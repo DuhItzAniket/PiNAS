@@ -7,6 +7,7 @@ pub enum Route {
     Devices,
     AddDevice,
     Device(DeviceId),
+    Agents,
     Recipes,
     Boards,
     About,
@@ -41,6 +42,14 @@ pub fn App() -> impl IntoView {
                 >
                     <span class="icon">"📟"</span>
                     <span>"Devices"</span>
+                </button>
+                <button
+                    class:active=move || route.get() == Route::Agents
+                    on:click=move |_| route.set(Route::Agents)
+                    title="AI Agents"
+                >
+                    <span class="icon">"🤖"</span>
+                    <span>"Agents"</span>
                 </button>
                 <button
                     class:active=move || route.get() == Route::Recipes
@@ -85,6 +94,7 @@ pub fn App() -> impl IntoView {
                     Route::Devices => view! { <pages::Devices route=route /> }.into_any(),
                     Route::AddDevice => view! { <pages::AddWizard route=route /> }.into_any(),
                     Route::Device(id) => view! { <pages::DeviceDetail device_id=id route=route /> }.into_any(),
+                    Route::Agents => view! { <pages::Agents /> }.into_any(),
                     Route::Recipes => view! { <pages::Recipes initial_board=None /> }.into_any(),
                     Route::Boards => view! { <pages::Boards /> }.into_any(),
                     Route::About => view! { <pages::About /> }.into_any(),

@@ -55,11 +55,20 @@ $env:NDK_HOME = "$env:ANDROID_HOME\ndk\28.2.13676358"
 cargo tauri android build --debug --apk --target aarch64
 ```
 
-## Status (Phase 1: Connect MVP)
+## Status (Phase 2: Control + Pluggable AI Agents)
 
 - App shell with sidebar (desktop) / bottom navigation (mobile), light & dark themes
 - **Devices**: real SQLite + OS keychain persistence, Connect / Disconnect / Remove actions, onboarding empty state
 - **4-step Add-Device Wizard**: board picker → flashed check → live USB/mDNS/hostname discovery → TOFU fingerprint check & Ed25519 key onboarding
-- **Device Detail**: live OS/hardware/network inventory, endpoint priority manager, Recipes compatibility view, redacted Activity audit log, and built-in **xterm.js** SSH terminal (`public/vendor/`)
+- **Device Detail**:
+  - **Dashboard**: live CPU & temperature SVG sparklines, RAM/swap/disk/network cards, `vcgencmd` throttling/power warnings, 3s auto-refresh, reboot/shutdown with reconnect polling, hardware inventory, and endpoint priority manager
+  - **Services**: systemd unit list with filters, Start/Stop/Restart/Enable/Disable, and direct jump to unit logs
+  - **Packages**: `apt update`/`upgrade`, search, install/remove, and curated Recommended Apps
+  - **Files**: SFTP browser, mkdir/rename/delete, text file preview/editor, and upload/download
+  - **Logs**: `journalctl` viewer with unit, priority, time window, and line count filters
+  - **System**: `config.txt` structured toggles + raw editor with timestamped backups/restore, hostname, timezone, Wi-Fi country, and change password
+  - **Terminal**: built-in **xterm.js** SSH PTY shell (`public/vendor/`)
+  - **Recipes & Activity**: board-aware compatibility view and redacted audit log
+- **AI Agents**: pluggable preset browser (`ZeroClaw`, `Generic ACP`, `Ollama`, `OpenAI-Compatible API`, `Custom CLI`) per [ADR-0004](../../docs/adr/0004-pluggable-agent-backends.md)
 - **Boards & Recipes**: embedded capability matrix and compatibility filters
-- Next (Phase 2): telemetry dashboard, systemd services, `apt` packages, SFTP file browser, and `config.txt` editor
+- Next (Phase 3): recipe execution engine with 3-minute auto-rollback safety timer
