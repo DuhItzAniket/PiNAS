@@ -1,16 +1,25 @@
 //! High-level PiNAS facade composing store, secret vault, discovery, SSH pool, and catalogs.
 
 use crate::Catalog;
+use crate::control::{
+    MAX_FILE_TRANSFER_BYTES, MAX_TEXT_PREVIEW_BYTES, TELEMETRY_SCRIPT, build_journalctl_command,
+    parse_apt_search, parse_boot_toggles, parse_services_output, parse_telemetry_json,
+    recommended_apps as builtin_recommended_apps, validate_backup_name, validate_hostname,
+    validate_package_name, validate_timezone, validate_unit_name, validate_wifi_country,
+};
 use crate::inventory::{INVENTORY_SCRIPT, parse_inventory_json};
 use crate::redact::SecretRedactor;
 use crate::session_pool::{ConnectParams, SessionPool, map_ssh_err};
 use pinas_discovery::{DiscoverOptions, discover};
 use pinas_protocol::{
-    AddDeviceRequest, AuditEntry, AuthMethod, DeviceId, DeviceInventory, DeviceSummary, DiscoveredCandidate,
-    Endpoint, ErrorInfo, ErrorKind, ExecOutput, ProbeHostResult,
+    AddDeviceRequest, AuditEntry, AuthMethod, BootConfig, DeviceId, DeviceInventory, DeviceSummary,
+    DiscoveredCandidate, Endpoint, ErrorInfo, ErrorKind, ExecOutput, FileEntry, LogQuery, PackageSummary,
+    PowerAction, ProbeHostResult, RecommendedApp, ServiceAction, ServiceInfo, SystemSettings,
+    TelemetrySnapshot,
 };
 use pinas_ssh::{
     Auth, HostKeyPolicy, PtyShell, SshSession, SshTarget, generate_ed25519_keypair, probe_host_key,
+    shell_quote,
 };
 use pinas_store::{
     SecretRef, SecretVault, Store, StoreError, StoredCredential, StoredDevice, default_vault, now_rfc3339,
@@ -430,6 +439,560 @@ impl PiNasCore {
         limit: usize,
     ) -> Result<Vec<AuditEntry>, ErrorInfo> {
         self.store.list_audit(device_id, limit).map_err(map_store_err)
+    }
+
+    // ───────────────────────── Phase 2: Control ─────────────────────────
+
+    async fn connected_session(&self, id: &DeviceId) -> Result<(Arc<SshSession>, Endpoint), ErrorInfo> {
+        let (cred, eps, fp, auth) = self.load_conn_context(id)?;
+        let params = ConnectParams {
+            username: &cred.username,
+            endpoints: &eps,
+            auth: &auth,
+            expected_host_key: fp.as_deref(),
+        };
+        let (sess, ep, _, _) = self.pool.connect_endpoints(id, &params, Duration::from_secs(6)).await?;
+        let _ = self.store.mark_endpoint_ok(id, &ep);
+        let _ = self.store.touch_last_seen(id);
+        Ok((sess, ep))
+    }
+
+    /// Collect one live telemetry snapshot (CPU, temperature, throttling, RAM, disks, network).
+    pub async fn get_telemetry(&self, id: &DeviceId) -> Result<TelemetrySnapshot, ErrorInfo> {
+        let (cred, eps, fp, auth) = self.load_conn_context(id)?;
+        let params = ConnectParams {
+            username: &cred.username,
+            endpoints: &eps,
+            auth: &auth,
+            expected_host_key: fp.as_deref(),
+        };
+        let (out, ep) =
+            self.pool.exec_with_failover(id, &params, TELEMETRY_SCRIPT, Duration::from_secs(15)).await?;
+        let _ = self.store.mark_endpoint_ok(id, &ep);
+        let _ = self.store.touch_last_seen(id);
+        if out.exit_code != 0 {
+            return Err(ErrorInfo::new(
+                ErrorKind::CommandFailed,
+                format!("Telemetry probe failed (exit {}): {}", out.exit_code, out.stderr.trim()),
+                None,
+            ));
+        }
+        parse_telemetry_json(&out.stdout, now_rfc3339()).map_err(|e| {
+            ErrorInfo::new(ErrorKind::Internal, format!("Could not parse telemetry JSON: {e}"), None)
+        })
+    }
+
+    /// List systemd service units on `id`.
+    pub async fn list_services(&self, id: &DeviceId) -> Result<Vec<ServiceInfo>, ErrorInfo> {
+        let out =
+            self.exec(id, "systemctl list-units --type=service --all --no-pager --no-legend --plain").await?;
+        if out.exit_code != 0 {
+            return Err(ErrorInfo::new(
+                ErrorKind::CommandFailed,
+                format!("Failed to list services (exit {}): {}", out.exit_code, out.stderr.trim()),
+                None,
+            ));
+        }
+        Ok(parse_services_output(&out.stdout))
+    }
+
+    /// Start, stop, restart, enable, or disable a systemd service unit.
+    pub async fn control_service(
+        &self,
+        id: &DeviceId,
+        unit: &str,
+        action: ServiceAction,
+    ) -> Result<ExecOutput, ErrorInfo> {
+        let unit = unit.trim();
+        validate_unit_name(unit)?;
+        let script = format!("#!/bin/bash\nset -e\nsystemctl {} {}\n", action.as_str(), shell_quote(unit));
+        let out = self.exec_sudo(id, &script, None).await?;
+        self.audit(
+            Some(id),
+            "service",
+            &format!("systemctl {} {unit}", action.as_str()),
+            Some(out.exit_code),
+        );
+        if out.exit_code != 0 {
+            return Err(ErrorInfo::new(
+                ErrorKind::CommandFailed,
+                format!(
+                    "Could not {} `{unit}` (exit {}): {}",
+                    action.as_str(),
+                    out.exit_code,
+                    out.stderr.trim()
+                ),
+                None,
+            ));
+        }
+        Ok(out)
+    }
+
+    /// Curated recommended Debian packages.
+    pub fn recommended_apps() -> Vec<RecommendedApp> {
+        builtin_recommended_apps()
+    }
+
+    /// Search `apt` packages matching `query` and annotate installed versions.
+    pub async fn apt_search(&self, id: &DeviceId, query: &str) -> Result<Vec<PackageSummary>, ErrorInfo> {
+        let q = query.trim();
+        if q.is_empty() {
+            return Ok(Vec::new());
+        }
+        let search_out = self.exec(id, &format!("apt-cache search -- {}", shell_quote(q))).await?;
+        if search_out.exit_code != 0 {
+            return Err(ErrorInfo::new(
+                ErrorKind::CommandFailed,
+                format!("apt-cache search failed: {}", search_out.stderr.trim()),
+                None,
+            ));
+        }
+        let inst_out = self.exec(id, "dpkg-query -W -f='${Package}\\t${Version}\\n'").await?;
+        Ok(parse_apt_search(&search_out.stdout, &inst_out.stdout, 50))
+    }
+
+    /// Run `apt-get update` as root.
+    pub async fn apt_update(&self, id: &DeviceId) -> Result<ExecOutput, ErrorInfo> {
+        let script =
+            "#!/bin/bash\nset -e\nDEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=60 update\n";
+        let out = self.exec_sudo(id, script, None).await?;
+        self.audit(Some(id), "apt_update", "apt-get update", Some(out.exit_code));
+        Ok(out)
+    }
+
+    /// Run `apt-get upgrade -y` as root.
+    pub async fn apt_upgrade(&self, id: &DeviceId) -> Result<ExecOutput, ErrorInfo> {
+        let script = "#!/bin/bash\nset -e\nDEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=60 upgrade -y\n";
+        let out = self.exec_sudo(id, script, None).await?;
+        self.audit(Some(id), "apt_upgrade", "apt-get upgrade -y", Some(out.exit_code));
+        Ok(out)
+    }
+
+    /// Install a Debian package with `apt-get install -y`.
+    pub async fn apt_install(&self, id: &DeviceId, package: &str) -> Result<ExecOutput, ErrorInfo> {
+        let pkg = package.trim();
+        validate_package_name(pkg)?;
+        let script = format!(
+            "#!/bin/bash\nset -e\nDEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=60 install -y {}\n",
+            shell_quote(pkg)
+        );
+        let out = self.exec_sudo(id, &script, None).await?;
+        self.audit(Some(id), "apt_install", &format!("apt-get install -y {pkg}"), Some(out.exit_code));
+        Ok(out)
+    }
+
+    /// Remove a Debian package with `apt-get remove -y`.
+    pub async fn apt_remove(&self, id: &DeviceId, package: &str) -> Result<ExecOutput, ErrorInfo> {
+        let pkg = package.trim();
+        validate_package_name(pkg)?;
+        let script = format!(
+            "#!/bin/bash\nset -e\nDEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=60 remove -y {}\n",
+            shell_quote(pkg)
+        );
+        let out = self.exec_sudo(id, &script, None).await?;
+        self.audit(Some(id), "apt_remove", &format!("apt-get remove -y {pkg}"), Some(out.exit_code));
+        Ok(out)
+    }
+
+    /// Schedule a clean reboot or shutdown 2 seconds out and drop the active SSH session.
+    pub async fn power_action(&self, id: &DeviceId, action: PowerAction) -> Result<(), ErrorInfo> {
+        let (verb, label) = match action {
+            PowerAction::Reboot => ("reboot", "reboot"),
+            PowerAction::Shutdown => ("poweroff", "shutdown"),
+        };
+        let script = format!("#!/bin/bash\nset -e\nsystemd-run --on-active=2 systemctl {verb}\n");
+        let out = self.exec_sudo(id, &script, None).await?;
+        self.audit(Some(id), "power", &format!("scheduled {label}"), Some(out.exit_code));
+        if out.exit_code != 0 {
+            return Err(ErrorInfo::new(
+                ErrorKind::CommandFailed,
+                format!("Failed to schedule {label} (exit {}): {}", out.exit_code, out.stderr.trim()),
+                None,
+            ));
+        }
+        self.pool.disconnect(id).await;
+        Ok(())
+    }
+
+    /// Poll until `id` reconnects over any configured endpoint or `timeout_secs` elapses.
+    pub async fn wait_for_reconnect(
+        &self,
+        id: &DeviceId,
+        timeout_secs: u64,
+    ) -> Result<DeviceSummary, ErrorInfo> {
+        let deadline = std::time::Instant::now() + Duration::from_secs(timeout_secs.clamp(5, 300));
+        loop {
+            match self.connect_device(id).await {
+                Ok(dev) => return Ok(dev),
+                Err(e) if matches!(e.kind, ErrorKind::HostKeyMismatch | ErrorKind::AuthFailed) => {
+                    return Err(e);
+                }
+                Err(_) if std::time::Instant::now() < deadline => {
+                    tokio::time::sleep(Duration::from_secs(3)).await;
+                }
+                Err(e) => return Err(e),
+            }
+        }
+    }
+
+    /// List directory entries over SFTP.
+    pub async fn files_list(&self, id: &DeviceId, path: &str) -> Result<Vec<FileEntry>, ErrorInfo> {
+        let (sess, _) = self.connected_session(id).await?;
+        sess.sftp_list_dir(path).await.map_err(map_ssh_err)
+    }
+
+    /// Create a directory over SFTP.
+    pub async fn files_mkdir(&self, id: &DeviceId, path: &str) -> Result<(), ErrorInfo> {
+        let (sess, _) = self.connected_session(id).await?;
+        sess.sftp_mkdir(path).await.map_err(map_ssh_err)?;
+        self.audit(Some(id), "files_mkdir", path, Some(0));
+        Ok(())
+    }
+
+    /// Rename or move a file or directory over SFTP.
+    pub async fn files_rename(&self, id: &DeviceId, old_path: &str, new_path: &str) -> Result<(), ErrorInfo> {
+        let (sess, _) = self.connected_session(id).await?;
+        sess.sftp_rename(old_path, new_path).await.map_err(map_ssh_err)?;
+        self.audit(Some(id), "files_rename", &format!("{old_path} -> {new_path}"), Some(0));
+        Ok(())
+    }
+
+    /// Delete a file or empty directory over SFTP.
+    pub async fn files_delete(&self, id: &DeviceId, path: &str, is_dir: bool) -> Result<(), ErrorInfo> {
+        let (sess, _) = self.connected_session(id).await?;
+        sess.sftp_remove(path, is_dir).await.map_err(map_ssh_err)?;
+        self.audit(Some(id), "files_delete", path, Some(0));
+        Ok(())
+    }
+
+    /// Read a UTF-8 text file over SFTP (capped at [`MAX_TEXT_PREVIEW_BYTES`]).
+    pub async fn files_read_text(&self, id: &DeviceId, path: &str) -> Result<String, ErrorInfo> {
+        let (sess, _) = self.connected_session(id).await?;
+        let bytes = sess.sftp_read_bytes(path, MAX_TEXT_PREVIEW_BYTES).await.map_err(map_ssh_err)?;
+        String::from_utf8(bytes).map_err(|_| {
+            ErrorInfo::new(
+                ErrorKind::InvalidInput,
+                "This file appears to be binary and cannot be edited as text.",
+                Some("Download the file to inspect it locally."),
+            )
+        })
+    }
+
+    /// Write a UTF-8 text file over SFTP.
+    pub async fn files_write_text(&self, id: &DeviceId, path: &str, content: &str) -> Result<(), ErrorInfo> {
+        if content.len() > MAX_TEXT_PREVIEW_BYTES {
+            return Err(ErrorInfo::new(
+                ErrorKind::InvalidInput,
+                format!("File exceeds the {MAX_TEXT_PREVIEW_BYTES}-byte text editor limit."),
+                None,
+            ));
+        }
+        let (sess, _) = self.connected_session(id).await?;
+        sess.sftp_write_bytes(path, content.as_bytes()).await.map_err(map_ssh_err)?;
+        self.audit(Some(id), "files_write", path, Some(0));
+        Ok(())
+    }
+
+    /// Download a remote file over SFTP to `local_path` (capped at [`MAX_FILE_TRANSFER_BYTES`]).
+    pub async fn files_download(
+        &self,
+        id: &DeviceId,
+        remote_path: &str,
+        local_path: &str,
+    ) -> Result<u64, ErrorInfo> {
+        let (sess, _) = self.connected_session(id).await?;
+        let bytes = sess.sftp_read_bytes(remote_path, MAX_FILE_TRANSFER_BYTES).await.map_err(map_ssh_err)?;
+        let len = bytes.len() as u64;
+        std::fs::write(local_path, &bytes).map_err(|e| {
+            ErrorInfo::new(ErrorKind::Internal, format!("Could not write `{local_path}`: {e}"), None)
+        })?;
+        self.audit(Some(id), "files_download", &format!("{remote_path} -> {local_path}"), Some(0));
+        Ok(len)
+    }
+
+    /// Upload a local file over SFTP to `remote_path` (capped at [`MAX_FILE_TRANSFER_BYTES`]).
+    pub async fn files_upload(
+        &self,
+        id: &DeviceId,
+        local_path: &str,
+        remote_path: &str,
+    ) -> Result<u64, ErrorInfo> {
+        let bytes = std::fs::read(local_path).map_err(|e| {
+            ErrorInfo::new(ErrorKind::InvalidInput, format!("Could not read `{local_path}`: {e}"), None)
+        })?;
+        if bytes.len() > MAX_FILE_TRANSFER_BYTES {
+            return Err(ErrorInfo::new(
+                ErrorKind::InvalidInput,
+                format!("File exceeds the {MAX_FILE_TRANSFER_BYTES}-byte transfer limit."),
+                None,
+            ));
+        }
+        let len = bytes.len() as u64;
+        let (sess, _) = self.connected_session(id).await?;
+        sess.sftp_write_bytes(remote_path, &bytes).await.map_err(map_ssh_err)?;
+        self.audit(Some(id), "files_upload", &format!("{local_path} -> {remote_path}"), Some(0));
+        Ok(len)
+    }
+
+    /// Query `journalctl` logs on `id`.
+    pub async fn fetch_logs(&self, id: &DeviceId, query: &LogQuery) -> Result<String, ErrorInfo> {
+        let cmd = build_journalctl_command(query)?;
+        let out = self.exec(id, &cmd).await?;
+        if out.exit_code != 0 && out.stdout.trim().is_empty() {
+            return Err(ErrorInfo::new(
+                ErrorKind::CommandFailed,
+                format!("journalctl failed (exit {}): {}", out.exit_code, out.stderr.trim()),
+                None,
+            ));
+        }
+        Ok(out.stdout)
+    }
+
+    /// Read Raspberry Pi `config.txt`, parsed toggles, and saved backup filenames.
+    pub async fn read_boot_config(&self, id: &DeviceId) -> Result<BootConfig, ErrorInfo> {
+        let locate = self
+            .exec(
+                id,
+                "if [ -f /boot/firmware/config.txt ]; then echo /boot/firmware/config.txt; elif [ -f /boot/config.txt ]; then echo /boot/config.txt; fi",
+            )
+            .await?;
+        let path = locate.stdout.trim().to_owned();
+        if path.is_empty() {
+            return Err(ErrorInfo::new(
+                ErrorKind::Unsupported,
+                "Could not find Raspberry Pi config.txt on this device.",
+                Some("Checked /boot/firmware/config.txt and /boot/config.txt."),
+            ));
+        }
+        let raw_out = self.exec(id, &format!("cat {}", shell_quote(&path))).await?;
+        if raw_out.exit_code != 0 {
+            return Err(ErrorInfo::new(
+                ErrorKind::CommandFailed,
+                format!("Could not read {path}: {}", raw_out.stderr.trim()),
+                None,
+            ));
+        }
+        let backups_out = self
+            .exec(id, "ls -1r /var/lib/pinas/backups 2>/dev/null | grep '^config\\.txt\\.' || true")
+            .await?;
+        let backups =
+            backups_out.stdout.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_owned).collect();
+        let toggles = parse_boot_toggles(&raw_out.stdout);
+        Ok(BootConfig { path, raw: raw_out.stdout, toggles, backups })
+    }
+
+    /// Back up the current `config.txt` and write `new_raw` atomically as root.
+    pub async fn save_boot_config(&self, id: &DeviceId, new_raw: &str) -> Result<BootConfig, ErrorInfo> {
+        if new_raw.trim().is_empty() {
+            return Err(ErrorInfo::new(
+                ErrorKind::InvalidInput,
+                "Refusing to save an empty config.txt.",
+                None,
+            ));
+        }
+        let current = self.read_boot_config(id).await?;
+        let path_q = shell_quote(&current.path);
+        let dir = "/var/lib/pinas/backups";
+        let normalized = new_raw.replace("\r\n", "\n");
+        let eof = format!("PINAS_CFG_EOF_{}", Uuid::new_v4().simple());
+        let script = format!(
+            "#!/bin/bash\nset -e\n\
+             TARGET={path_q}\n\
+             mkdir -p {dir}\n\
+             TS=$(date +%Y%m%d_%H%M%S)\n\
+             cp -p \"$TARGET\" \"{dir}/config.txt.$TS\"\n\
+             TMP=\"${{TARGET}}.pinas.tmp\"\n\
+             cat <<'{eof}' > \"$TMP\"\n\
+             {normalized}\n\
+             {eof}\n\
+             sync\n\
+             mv \"$TMP\" \"$TARGET\"\n\
+             sync\n"
+        );
+        let out = self.exec_sudo(id, &script, None).await?;
+        self.audit(Some(id), "boot_config_save", &format!("updated {}", current.path), Some(out.exit_code));
+        if out.exit_code != 0 {
+            return Err(ErrorInfo::new(
+                ErrorKind::CommandFailed,
+                format!("Failed to save config.txt (exit {}): {}", out.exit_code, out.stderr.trim()),
+                None,
+            ));
+        }
+        self.read_boot_config(id).await
+    }
+
+    /// Restore a previous `config.txt` backup (backing up the active file first).
+    pub async fn restore_boot_config(
+        &self,
+        id: &DeviceId,
+        backup_name: &str,
+    ) -> Result<BootConfig, ErrorInfo> {
+        let name = backup_name.trim();
+        validate_backup_name(name)?;
+        let current = self.read_boot_config(id).await?;
+        let target_q = shell_quote(&current.path);
+        let backup_q = shell_quote(&format!("/var/lib/pinas/backups/{name}"));
+        let script = format!(
+            "#!/bin/bash\nset -e\n\
+             TARGET={target_q}\n\
+             BACKUP={backup_q}\n\
+             test -f \"$BACKUP\"\n\
+             TS=$(date +%Y%m%d_%H%M%S)\n\
+             cp -p \"$TARGET\" \"/var/lib/pinas/backups/config.txt.$TS\"\n\
+             cp -p \"$BACKUP\" \"$TARGET\"\n\
+             sync\n"
+        );
+        let out = self.exec_sudo(id, &script, None).await?;
+        self.audit(Some(id), "boot_config_restore", &format!("restored {name}"), Some(out.exit_code));
+        if out.exit_code != 0 {
+            return Err(ErrorInfo::new(
+                ErrorKind::CommandFailed,
+                format!("Failed to restore backup `{name}` (exit {}): {}", out.exit_code, out.stderr.trim()),
+                None,
+            ));
+        }
+        self.read_boot_config(id).await
+    }
+
+    /// Read core OS settings (hostname, timezone, Wi-Fi country code).
+    pub async fn read_system_settings(&self, id: &DeviceId) -> Result<SystemSettings, ErrorInfo> {
+        let script = r#"
+h=$(hostnamectl --static 2>/dev/null || hostname)
+tz=$(timedatectl show -p Timezone --value 2>/dev/null || cat /etc/timezone 2>/dev/null || echo UTC)
+cc=""
+if command -v iw >/dev/null 2>&1; then
+  cc=$(iw reg get 2>/dev/null | awk '/^country /{sub(/:.*/,"",$2); if($2!="00"){print $2; exit}}')
+fi
+if [ -z "$cc" ] && [ -r /boot/firmware/cmdline.txt ]; then
+  cc=$(grep -oE 'cfg80211\.ieee80211_regdom=[A-Z]{2}' /boot/firmware/cmdline.txt | head -n1 | cut -d= -f2)
+fi
+printf '%s\n%s\n%s\n' "$h" "$tz" "$cc"
+"#;
+        let out = self.exec(id, script).await?;
+        let mut lines = out.stdout.lines();
+        let hostname = lines.next().unwrap_or("").trim().to_owned();
+        let timezone = lines.next().unwrap_or("UTC").trim().to_owned();
+        let cc = lines.next().unwrap_or("").trim();
+        let wifi_country = if cc.is_empty() { None } else { Some(cc.to_owned()) };
+        Ok(SystemSettings { hostname, timezone, wifi_country })
+    }
+
+    /// Update the Pi's hostname and matching `127.0.1.1` `/etc/hosts` entry.
+    pub async fn set_hostname(&self, id: &DeviceId, hostname: &str) -> Result<SystemSettings, ErrorInfo> {
+        let h = hostname.trim();
+        validate_hostname(h)?;
+        let h_q = shell_quote(h);
+        let script = format!(
+            "#!/bin/bash\nset -e\n\
+             hostnamectl set-hostname {h_q}\n\
+             if grep -q '^127\\.0\\.1\\.1' /etc/hosts; then\n\
+               sed -i \"s/^127\\.0\\.1\\.1.*/127.0.1.1\\t{h}/\" /etc/hosts\n\
+             else\n\
+               printf '127.0.1.1\\t%s\\n' {h_q} >> /etc/hosts\n\
+             fi\n"
+        );
+        let out = self.exec_sudo(id, &script, None).await?;
+        self.audit(Some(id), "set_hostname", h, Some(out.exit_code));
+        if out.exit_code != 0 {
+            return Err(ErrorInfo::new(
+                ErrorKind::CommandFailed,
+                format!("Failed to set hostname (exit {}): {}", out.exit_code, out.stderr.trim()),
+                None,
+            ));
+        }
+        self.read_system_settings(id).await
+    }
+
+    /// Update the Pi's system timezone.
+    pub async fn set_timezone(&self, id: &DeviceId, timezone: &str) -> Result<SystemSettings, ErrorInfo> {
+        let tz = timezone.trim();
+        validate_timezone(tz)?;
+        let script = format!("#!/bin/bash\nset -e\ntimedatectl set-timezone {}\n", shell_quote(tz));
+        let out = self.exec_sudo(id, &script, None).await?;
+        self.audit(Some(id), "set_timezone", tz, Some(out.exit_code));
+        if out.exit_code != 0 {
+            return Err(ErrorInfo::new(
+                ErrorKind::CommandFailed,
+                format!("Failed to set timezone (exit {}): {}", out.exit_code, out.stderr.trim()),
+                None,
+            ));
+        }
+        self.read_system_settings(id).await
+    }
+
+    /// Update the Pi's Wi-Fi regulatory domain country code.
+    pub async fn set_wifi_country(
+        &self,
+        id: &DeviceId,
+        country_code: &str,
+    ) -> Result<SystemSettings, ErrorInfo> {
+        let code = country_code.trim().to_ascii_uppercase();
+        validate_wifi_country(&code)?;
+        let code_q = shell_quote(&code);
+        let script = format!(
+            "#!/bin/bash\nset -e\n\
+             if command -v raspi-config >/dev/null 2>&1; then\n\
+               raspi-config nonint do_wifi_country {code_q}\n\
+             else\n\
+               iw reg set {code_q}\n\
+             fi\n"
+        );
+        let out = self.exec_sudo(id, &script, None).await?;
+        self.audit(Some(id), "set_wifi_country", &code, Some(out.exit_code));
+        if out.exit_code != 0 {
+            return Err(ErrorInfo::new(
+                ErrorKind::CommandFailed,
+                format!("Failed to set Wi-Fi country (exit {}): {}", out.exit_code, out.stderr.trim()),
+                None,
+            ));
+        }
+        self.read_system_settings(id).await
+    }
+
+    /// Change the SSH login user's Linux password using `chpasswd`.
+    ///
+    /// The password is never passed on a process command line and is immediately registered
+    /// with the [`SecretRedactor`]. If a sudo password is saved in the vault, it is updated
+    /// in place after `chpasswd` succeeds.
+    pub async fn change_user_password(&self, id: &DeviceId, new_password: &str) -> Result<(), ErrorInfo> {
+        if new_password.contains(['\n', '\r', '\0']) {
+            return Err(ErrorInfo::new(
+                ErrorKind::InvalidInput,
+                "Password cannot contain newline or NUL characters.",
+                None,
+            ));
+        }
+        if new_password.len() < 4 {
+            return Err(ErrorInfo::new(
+                ErrorKind::InvalidInput,
+                "Password must be at least 4 characters long.",
+                None,
+            ));
+        }
+        self.redactor.register(new_password);
+        let cred = self.store.get_credential(id).map_err(map_store_err)?.ok_or_else(|| {
+            ErrorInfo::new(ErrorKind::InvalidInput, "No credentials stored for device.", None)
+        })?;
+        let pair = format!("{}:{new_password}", cred.username);
+        let script = format!("#!/bin/bash\nset -e\nprintf '%s\\n' {} | chpasswd\n", shell_quote(&pair));
+        let out = self.exec_sudo(id, &script, None).await?;
+        self.audit(
+            Some(id),
+            "change_password",
+            &format!("changed password for {}", cred.username),
+            Some(out.exit_code),
+        );
+        if out.exit_code != 0 {
+            return Err(ErrorInfo::new(
+                ErrorKind::CommandFailed,
+                format!("Failed to change password (exit {}): {}", out.exit_code, out.stderr.trim()),
+                None,
+            ));
+        }
+        if cred.sudo_password_stored {
+            let _ = self.vault.set(&SecretRef::for_device(id, "sudo-pw"), new_password.as_bytes());
+        }
+        Ok(())
     }
 
     fn load_conn_context(

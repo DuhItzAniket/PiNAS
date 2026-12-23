@@ -1,7 +1,7 @@
 //! Pure-Rust SSH/SFTP/PTY client powered by `russh`.
 
 use crate::{SshTarget, job_script_path, shell_quote, sudo_script_command};
-use pinas_protocol::{ExecOutput, ProbeHostResult};
+use pinas_protocol::{ExecOutput, FileEntry, ProbeHostResult};
 use russh::keys::{HashAlg, PrivateKeyWithHashAlg, PublicKeyOrCertificate, decode_secret_key};
 use russh::{ChannelMsg, Disconnect, client};
 use russh_sftp::client::SftpSession;
@@ -9,7 +9,7 @@ use russh_sftp::protocol::{FileAttributes, OpenFlags};
 use std::fmt;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
 use zeroize::Zeroizing;
 
@@ -339,6 +339,113 @@ impl SshSession {
         SftpSession::new(channel.into_stream()).await.map_err(|e| SshError::Sftp(e.to_string()))
     }
 
+    /// List entries inside `path`, sorted directories first then alphabetically.
+    pub async fn sftp_list_dir(&self, path: &str) -> Result<Vec<FileEntry>, SshError> {
+        let dir_path = normalize_posix_dir(path);
+        let sftp = self.open_sftp().await?;
+        let res = async {
+            let rd = sftp.read_dir(&dir_path).await.map_err(|e| SshError::Sftp(e.to_string()))?;
+            let mut entries = Vec::new();
+            for item in rd {
+                let name = item.file_name();
+                if name == "." || name == ".." {
+                    continue;
+                }
+                let meta = item.metadata();
+                let is_dir = item.file_type().is_dir();
+                let full_path = join_posix(&dir_path, &name);
+                entries.push(FileEntry {
+                    name,
+                    path: full_path,
+                    is_dir,
+                    size: meta.size.unwrap_or(0),
+                    permissions: meta.permissions,
+                    modified: meta.mtime.map(u64::from),
+                });
+            }
+            entries.sort_by(|a, b| {
+                b.is_dir.cmp(&a.is_dir).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+            });
+            Ok(entries)
+        }
+        .await;
+        let _ = sftp.close().await;
+        res
+    }
+
+    /// Create a directory at `path` over SFTP.
+    pub async fn sftp_mkdir(&self, path: &str) -> Result<(), SshError> {
+        let sftp = self.open_sftp().await?;
+        let res = sftp.create_dir(path).await.map_err(|e| SshError::Sftp(e.to_string()));
+        let _ = sftp.close().await;
+        res
+    }
+
+    /// Rename or move a file or directory over SFTP.
+    pub async fn sftp_rename(&self, old_path: &str, new_path: &str) -> Result<(), SshError> {
+        let sftp = self.open_sftp().await?;
+        let res = sftp.rename(old_path, new_path).await.map_err(|e| SshError::Sftp(e.to_string()));
+        let _ = sftp.close().await;
+        res
+    }
+
+    /// Remove a file or empty directory over SFTP.
+    pub async fn sftp_remove(&self, path: &str, is_dir: bool) -> Result<(), SshError> {
+        let sftp = self.open_sftp().await?;
+        let res = if is_dir {
+            sftp.remove_dir(path).await.map_err(|e| SshError::Sftp(e.to_string()))
+        } else {
+            sftp.remove_file(path).await.map_err(|e| SshError::Sftp(e.to_string()))
+        };
+        let _ = sftp.close().await;
+        res
+    }
+
+    /// Read up to `max_bytes` from a remote file over SFTP.
+    pub async fn sftp_read_bytes(&self, path: &str, max_bytes: usize) -> Result<Vec<u8>, SshError> {
+        let sftp = self.open_sftp().await?;
+        let res = async {
+            let mut file = sftp
+                .open_with_flags(path, OpenFlags::READ)
+                .await
+                .map_err(|e| SshError::Sftp(e.to_string()))?;
+            let meta = file.metadata().await.map_err(|e| SshError::Sftp(e.to_string()))?;
+            if meta.size.is_some_and(|s| s > max_bytes as u64) {
+                return Err(SshError::Sftp(format!(
+                    "file exceeds maximum allowed preview/read size ({max_bytes} bytes)"
+                )));
+            }
+            let mut buf = Vec::new();
+            file.read_to_end(&mut buf).await.map_err(|e| SshError::Sftp(e.to_string()))?;
+            if buf.len() > max_bytes {
+                return Err(SshError::Sftp(format!(
+                    "file exceeds maximum allowed preview/read size ({max_bytes} bytes)"
+                )));
+            }
+            Ok(buf)
+        }
+        .await;
+        let _ = sftp.close().await;
+        res
+    }
+
+    /// Write raw bytes to a remote file over SFTP (creating or truncating it).
+    pub async fn sftp_write_bytes(&self, path: &str, data: &[u8]) -> Result<(), SshError> {
+        let sftp = self.open_sftp().await?;
+        let res = async {
+            let mut file = sftp
+                .open_with_flags(path, OpenFlags::CREATE | OpenFlags::TRUNCATE | OpenFlags::WRITE)
+                .await
+                .map_err(|e| SshError::Sftp(e.to_string()))?;
+            file.write_all(data).await.map_err(|e| SshError::Sftp(e.to_string()))?;
+            file.shutdown().await.map_err(|e| SshError::Sftp(e.to_string()))?;
+            Ok(())
+        }
+        .await;
+        let _ = sftp.close().await;
+        res
+    }
+
     /// Open an interactive PTY shell (`xterm-256color`) and stream its output.
     pub async fn open_pty_shell(&self, cols: u32, rows: u32) -> Result<PtyShell, SshError> {
         let channel =
@@ -410,5 +517,41 @@ impl PtyShell {
     pub async fn close(&self) -> Result<(), SshError> {
         let _ = self.write_half.eof().await;
         self.write_half.close().await.map_err(|e| SshError::Channel(e.to_string()))
+    }
+}
+
+fn normalize_posix_dir(path: &str) -> String {
+    let trimmed = path.trim();
+    if trimmed.is_empty() || trimmed == "." {
+        return ".".to_owned();
+    }
+    if trimmed == "/" {
+        return "/".to_owned();
+    }
+    trimmed.trim_end_matches('/').to_owned()
+}
+
+fn join_posix(dir: &str, name: &str) -> String {
+    if dir == "/" {
+        format!("/{name}")
+    } else if dir == "." {
+        name.to_owned()
+    } else {
+        format!("{dir}/{name}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn posix_path_helpers() {
+        assert_eq!(normalize_posix_dir(""), ".");
+        assert_eq!(normalize_posix_dir("/"), "/");
+        assert_eq!(normalize_posix_dir("/home/aniket/"), "/home/aniket");
+        assert_eq!(join_posix("/", "etc"), "/etc");
+        assert_eq!(join_posix("/home/aniket", "notes.txt"), "/home/aniket/notes.txt");
+        assert_eq!(join_posix(".", "foo"), "foo");
     }
 }

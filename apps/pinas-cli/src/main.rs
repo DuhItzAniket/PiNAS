@@ -3,7 +3,10 @@
 use anyhow::{Context, bail};
 use clap::{Parser, Subcommand, ValueEnum};
 use pinas_core::discovery::DiscoverOptions;
-use pinas_core::protocol::{AddDeviceRequest, Capability, ConnectionState, Endpoint, EndpointKind, Support};
+use pinas_core::protocol::{
+    AddDeviceRequest, AgentTransportKind, Capability, ConnectionState, Endpoint, EndpointKind, LogQuery,
+    PowerAction, ServiceAction, Support,
+};
 use pinas_core::recipes::Compatibility;
 use pinas_core::ssh::TerminalChunk;
 use pinas_core::store::{MemoryVault, SecretVault, Store, default_vault};
@@ -49,10 +52,85 @@ impl From<KindArg> for EndpointKind {
     }
 }
 
+#[derive(Clone, Copy, ValueEnum)]
+enum ServiceActionArg {
+    Start,
+    Stop,
+    Restart,
+    Enable,
+    Disable,
+}
+
+impl From<ServiceActionArg> for ServiceAction {
+    fn from(v: ServiceActionArg) -> Self {
+        match v {
+            ServiceActionArg::Start => ServiceAction::Start,
+            ServiceActionArg::Stop => ServiceAction::Stop,
+            ServiceActionArg::Restart => ServiceAction::Restart,
+            ServiceActionArg::Enable => ServiceAction::Enable,
+            ServiceActionArg::Disable => ServiceAction::Disable,
+        }
+    }
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum PowerActionArg {
+    Reboot,
+    Shutdown,
+}
+
+impl From<PowerActionArg> for PowerAction {
+    fn from(v: PowerActionArg) -> Self {
+        match v {
+            PowerActionArg::Reboot => PowerAction::Reboot,
+            PowerActionArg::Shutdown => PowerAction::Shutdown,
+        }
+    }
+}
+
+#[derive(Subcommand)]
+enum FilesAction {
+    /// List entries in a remote directory.
+    Ls {
+        /// Remote directory path.
+        #[arg(default_value = ".")]
+        path: String,
+    },
+    /// Create a remote directory.
+    Mkdir {
+        /// Remote directory path.
+        path: String,
+    },
+    /// Remove a remote file or empty directory.
+    Rm {
+        /// Remote path.
+        path: String,
+        /// Treat target as a directory.
+        #[arg(long)]
+        dir: bool,
+    },
+    /// Download a remote file to a local path.
+    Get {
+        /// Remote file path.
+        remote: String,
+        /// Local destination path.
+        local: String,
+    },
+    /// Upload a local file to a remote path.
+    Put {
+        /// Local source file path.
+        local: String,
+        /// Remote destination path.
+        remote: String,
+    },
+}
+
 #[derive(Subcommand)]
 enum Command {
     /// List known boards and their capabilities.
     Boards,
+    /// List pluggable AI agent presets supported by PiNAS.
+    Agents,
     /// Identify a board from a /proc/device-tree/model string.
     Identify {
         /// e.g. "Raspberry Pi Zero 2 W Rev 1.0"
@@ -154,6 +232,59 @@ enum Command {
         /// Device name, hostname, or UUID.
         device: String,
     },
+    /// Read a live telemetry snapshot (CPU, temp, throttling, RAM, disks).
+    Telemetry {
+        /// Device name, hostname, or UUID.
+        device: String,
+    },
+    /// List systemd services on a saved device.
+    Services {
+        /// Device name, hostname, or UUID.
+        device: String,
+    },
+    /// Control a systemd service on a saved device.
+    Service {
+        /// Device name, hostname, or UUID.
+        device: String,
+        /// Action to perform.
+        #[arg(value_enum)]
+        action: ServiceActionArg,
+        /// Unit name (e.g. ssh.service).
+        unit: String,
+    },
+    /// Query journald logs on a saved device.
+    Logs {
+        /// Device name, hostname, or UUID.
+        device: String,
+        /// Optional systemd unit filter.
+        #[arg(long)]
+        unit: Option<String>,
+        /// Optional syslog priority (emerg..debug).
+        #[arg(long)]
+        priority: Option<String>,
+        /// Optional time window (e.g. "boot", "1 hour ago").
+        #[arg(long)]
+        since: Option<String>,
+        /// Maximum number of lines.
+        #[arg(long, default_value_t = 100)]
+        lines: u32,
+    },
+    /// Reboot or shut down a saved device.
+    Power {
+        /// Device name, hostname, or UUID.
+        device: String,
+        /// Power action.
+        #[arg(value_enum)]
+        action: PowerActionArg,
+    },
+    /// Browse and transfer files over SFTP.
+    Files {
+        /// Device name, hostname, or UUID.
+        device: String,
+        /// SFTP operation.
+        #[command(subcommand)]
+        action: FilesAction,
+    },
     /// Remove a saved device and delete its stored secrets.
     Remove {
         /// Device name, hostname, or UUID.
@@ -194,6 +325,25 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
                     mark(b.supports(Capability::Ethernet)),
                     if b.verified { "yes" } else { "" }
                 );
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Agents => {
+            println!("{:<18} {:<24} {:<18} {:>8}", "ID", "NAME", "TRANSPORT", "MIN RAM");
+            for p in pinas_core::agent::builtin_presets() {
+                let tr = match p.transport {
+                    AgentTransportKind::AcpStdio => "acp_stdio",
+                    AgentTransportKind::OpenAiHttp => "openai_http",
+                    AgentTransportKind::InteractiveCli => "interactive_cli",
+                };
+                println!("{:<18} {:<24} {:<18} {:>5} MB", p.id, p.name, tr, p.min_ram_mb);
+                println!("  {}", p.summary);
+                if let Some(cmd) = p.default_command {
+                    println!("  default command:  {cmd}");
+                }
+                if let Some(ep) = p.default_endpoint {
+                    println!("  default endpoint: {ep}");
+                }
             }
             Ok(ExitCode::SUCCESS)
         }
@@ -464,6 +614,107 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
                 }
             }
             let _ = core.terminal_close(&sid).await;
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Telemetry { device } => {
+            let core = open_core(cli.db.as_deref(), cli.ephemeral)?;
+            let d = core.resolve_device(&device).map_err(|e| anyhow::anyhow!("{e}"))?;
+            let t = core.get_telemetry(&d.id).await.map_err(|e| anyhow::anyhow!("{e}"))?;
+            println!("Telemetry for {} ({})", d.name, t.sampled_at);
+            println!(
+                "  CPU:    {:.1}% (load {:.2} {:.2} {:.2})",
+                t.cpu_pct, t.load_1m, t.load_5m, t.load_15m
+            );
+            println!("  Temp:   {}", t.temp_c.map(|c| format!("{c:.1} °C")).unwrap_or_else(|| "n/a".into()));
+            println!("  RAM:    {} / {} MiB", t.ram_used_mb, t.ram_total_mb);
+            println!("  Swap:   {} / {} MiB", t.swap_used_mb, t.swap_total_mb);
+            println!("  Uptime: {} s", t.uptime_secs);
+            println!("  Net:    RX {} B / TX {} B", t.net_rx_bytes, t.net_tx_bytes);
+            for disk in t.disks {
+                println!(
+                    "  Disk:   {} ({}) {:.1}/{:.1} GiB ({}%)",
+                    disk.mount, disk.filesystem, disk.used_gb, disk.total_gb, disk.used_pct
+                );
+            }
+            for w in t.throttle_flags.warnings {
+                println!("  WARN:   {w}");
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Services { device } => {
+            let core = open_core(cli.db.as_deref(), cli.ephemeral)?;
+            let d = core.resolve_device(&device).map_err(|e| anyhow::anyhow!("{e}"))?;
+            let list = core.list_services(&d.id).await.map_err(|e| anyhow::anyhow!("{e}"))?;
+            println!("{:<36} {:<10} {:<10} DESCRIPTION", "UNIT", "ACTIVE", "SUB");
+            for s in list {
+                println!("{:<36} {:<10} {:<10} {}", s.unit, s.active_state, s.sub_state, s.description);
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Service { device, action, unit } => {
+            let core = open_core(cli.db.as_deref(), cli.ephemeral)?;
+            let d = core.resolve_device(&device).map_err(|e| anyhow::anyhow!("{e}"))?;
+            let act: ServiceAction = action.into();
+            core.control_service(&d.id, &unit, act).await.map_err(|e| anyhow::anyhow!("{e}"))?;
+            println!("{} {} succeeded on {}.", act.as_str(), unit, d.name);
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Logs { device, unit, priority, since, lines } => {
+            let core = open_core(cli.db.as_deref(), cli.ephemeral)?;
+            let d = core.resolve_device(&device).map_err(|e| anyhow::anyhow!("{e}"))?;
+            let out = core
+                .fetch_logs(&d.id, &LogQuery { unit, priority, since, lines })
+                .await
+                .map_err(|e| anyhow::anyhow!("{e}"))?;
+            print!("{out}");
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Power { device, action } => {
+            let core = open_core(cli.db.as_deref(), cli.ephemeral)?;
+            let d = core.resolve_device(&device).map_err(|e| anyhow::anyhow!("{e}"))?;
+            let act: PowerAction = action.into();
+            core.power_action(&d.id, act).await.map_err(|e| anyhow::anyhow!("{e}"))?;
+            let label = match act {
+                PowerAction::Reboot => "Reboot",
+                PowerAction::Shutdown => "Shutdown",
+            };
+            println!("{label} scheduled on {}.", d.name);
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Files { device, action } => {
+            let core = open_core(cli.db.as_deref(), cli.ephemeral)?;
+            let d = core.resolve_device(&device).map_err(|e| anyhow::anyhow!("{e}"))?;
+            match action {
+                FilesAction::Ls { path } => {
+                    let entries = core.files_list(&d.id, &path).await.map_err(|e| anyhow::anyhow!("{e}"))?;
+                    for e in entries {
+                        let kind = if e.is_dir { "DIR " } else { "FILE" };
+                        println!("{kind} {:>10}  {}", e.size, e.name);
+                    }
+                }
+                FilesAction::Mkdir { path } => {
+                    core.files_mkdir(&d.id, &path).await.map_err(|e| anyhow::anyhow!("{e}"))?;
+                    println!("Created directory {path}");
+                }
+                FilesAction::Rm { path, dir } => {
+                    core.files_delete(&d.id, &path, dir).await.map_err(|e| anyhow::anyhow!("{e}"))?;
+                    println!("Removed {path}");
+                }
+                FilesAction::Get { remote, local } => {
+                    let n = core
+                        .files_download(&d.id, &remote, &local)
+                        .await
+                        .map_err(|e| anyhow::anyhow!("{e}"))?;
+                    println!("Downloaded {n} bytes to {local}");
+                }
+                FilesAction::Put { local, remote } => {
+                    let n = core
+                        .files_upload(&d.id, &local, &remote)
+                        .await
+                        .map_err(|e| anyhow::anyhow!("{e}"))?;
+                    println!("Uploaded {n} bytes to {remote}");
+                }
+            }
             Ok(ExitCode::SUCCESS)
         }
         Command::Remove { device } => {
