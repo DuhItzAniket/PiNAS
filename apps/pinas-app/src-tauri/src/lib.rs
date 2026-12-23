@@ -85,6 +85,12 @@ pub fn run() {
             commands::wifi_scan,
             commands::wifi_connect,
             commands::wifi_forget,
+            commands::list_agent_profiles,
+            commands::save_agent_profile,
+            commands::delete_agent_profile,
+            commands::agent_probe,
+            commands::agent_chat,
+            commands::zeroclaw_status,
         ])
         .run(tauri::generate_context!())
         .expect("error while running PiNAS");

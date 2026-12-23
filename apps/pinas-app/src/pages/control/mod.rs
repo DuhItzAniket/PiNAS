@@ -1,5 +1,6 @@
 //! Phase 2 Control tabs for an active Raspberry Pi device.
 
+mod agent;
 mod dashboard;
 mod files;
 mod logs;
@@ -9,6 +10,7 @@ mod recipes;
 mod services;
 mod system;
 
+pub use agent::AgentTab;
 pub use dashboard::DashboardTab;
 pub use files::FilesTab;
 pub use logs::LogsTab;

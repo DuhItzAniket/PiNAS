@@ -1,5 +1,6 @@
 use super::control::{
-    DashboardTab, DeviceRecipesTab, FilesTab, LogsTab, NetworkTab, PackagesTab, ServicesTab, SystemTab,
+    AgentTab, DashboardTab, DeviceRecipesTab, FilesTab, LogsTab, NetworkTab, PackagesTab, ServicesTab,
+    SystemTab,
 };
 use super::{error_banner, render, status_pill};
 use crate::app::Route;
@@ -13,6 +14,7 @@ use serde::Serialize;
 enum Tab {
     Dashboard,
     Network,
+    Agent,
     Services,
     Packages,
     Files,
@@ -161,6 +163,7 @@ pub fn DeviceDetail(device_id: DeviceId, route: RwSignal<Route>) -> impl IntoVie
             {[
                 (Tab::Dashboard, "Dashboard"),
                 (Tab::Network, "Network"),
+                (Tab::Agent, "Agent"),
                 (Tab::Services, "Services"),
                 (Tab::Packages, "Packages"),
                 (Tab::Files, "Files"),
@@ -196,6 +199,11 @@ pub fn DeviceDetail(device_id: DeviceId, route: RwSignal<Route>) -> impl IntoVie
             }
 
             Tab::Network => view! { <NetworkTab device_id=device_id /> }.into_any(),
+
+            Tab::Agent => {
+                let on_term = Callback::new(move |()| tab.set(Tab::Terminal));
+                view! { <AgentTab device_id=device_id on_open_terminal=on_term /> }.into_any()
+            }
 
             Tab::Services => {
                 let on_open_logs = Callback::new(move |unit: String| {

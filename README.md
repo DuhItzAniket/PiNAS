@@ -37,8 +37,8 @@
 ---
 
 > [!NOTE]
-> **Current milestone — Phase 2: Control**
-> PiNAS includes real **onboarding, SSH/SFTP/PTY, failover, and terminal** *(Phase 1)* plus **live telemetry & throttling warnings, systemd services, `apt` packages, SFTP file browser, `journalctl` logs, `config.txt` editor with backups, system settings**, and a **pluggable AI agent preset registry** *(bring ZeroClaw, Ollama, OpenClaw/ACP, OpenAI-compatible servers, or any custom CLI)*.
+> **Current milestones — Phases 2–4: Control, Network/Recipes & Pluggable AI Agents**
+> PiNAS includes **onboarding, SSH/SFTP/PTY, failover, and terminal** *(Phase 1)*, **live telemetry, services, `apt` packages, SFTP browser, logs, `config.txt` backups, and OS settings** *(Phase 2)*, **Network Center (USB/Wi-Fi/Hotspot QR) and connection-safe recipe engine with 3-min auto-rollback** *(Phase 3)*, and **per-device pluggable AI agents with unified chat** *(Phase 4 — ZeroClaw, Generic ACP, Ollama, OpenAI-compatible, or Custom CLI)*.
 
 > [!TIP]
 > **Already running ZeroClaw on your Pi?** Follow the [ZeroClaw Terminal Guide](docs/guides/zeroclaw-terminal.md) to pick a provider, chat from your terminal, or tunnel the web dashboard over SSH.
@@ -148,9 +148,9 @@ flowchart LR
 | **0** | **[Foundations](https://github.com/DuhItzAniket/PiNAS/issues/1)** | ✅ | Rust workspace, ADRs, `cargo-deny`, Tauri 2 + Leptos shell, Windows/Linux/Android APK builds |
 | **1** | **[Connect](https://github.com/DuhItzAniket/PiNAS/issues/2)** | ✅ | SQLite + OS keychain vault, `russh` SSH/SFTP/PTY, Ed25519 onboarding, discovery, failover, 4-step GUI wizard, `xterm.js`, `pinas` CLI |
 | **2** | **[Control](https://github.com/DuhItzAniket/PiNAS/issues/3)** | ✅ | Live telemetry & sparklines, throttling warnings, systemd services, `apt` packages, SFTP file browser, `journalctl` logs, `config.txt` editor with backups, system settings |
-| **3** | **[Network](https://github.com/DuhItzAniket/PiNAS/issues/4)** | 🔜 | Interactive recipe runner, Wi-Fi/hotspot/USB UI, QR hotspot join, watchdog auto-rollback |
-| **4** | **[Pluggable Agents](https://github.com/DuhItzAniket/PiNAS/issues/5)** | 📋 | User-selectable AI backends (ZeroClaw, Generic ACP, Ollama, OpenAI-compatible, Custom CLI), unified streaming chat UI |
-| **5** | **[NAS](https://github.com/DuhItzAniket/PiNAS/issues/6)** | 📋 | Disk wizard, UUID mounts, Samba/NFS shares, SMART health, Time Machine |
+| **3** | **[Network](https://github.com/DuhItzAniket/PiNAS/issues/4)** | ✅ | Recipe engine (snapshots + 3-min watchdog rollback), `wifi-client` recipe, Network Center (USB/Wi-Fi/Hotspot QR), endpoint auto-registration |
+| **4** | **[Pluggable Agents](https://github.com/DuhItzAniket/PiNAS/issues/5)** | ✅ | SQLite schema v2 profiles, ACP over SSH stdio (`zeroclaw-acp` v0.9.1 verified), pure-Rust OpenAI-compatible HTTP/TLS client (direct or SSH tunnel), unified Chat UI |
+| **5** | **[NAS](https://github.com/DuhItzAniket/PiNAS/issues/6)** | 🔜 | Disk wizard, UUID mounts, Samba/NFS shares, SMART health, Time Machine |
 | **6** | **[Flash](https://github.com/DuhItzAniket/PiNAS/issues/7)** | 📋 | Desktop OS downloader, elevated raw SD writer, cloud-init pre-configuration |
 | **7** | **[Mobile](https://github.com/DuhItzAniket/PiNAS/issues/8)** | 📋 | Android Keystore & MulticastLock, iOS Keychain & Bonjour, QR device pairing |
 | **8** | **[1.0](https://github.com/DuhItzAniket/PiNAS/issues/9)** | 📋 | Security audit, signed auto-updates, code signing, i18n, full hardware sign-off |

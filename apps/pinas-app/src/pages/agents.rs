@@ -15,7 +15,9 @@ pub fn Agents() -> impl IntoView {
         </div>
         <div class="banner">
             <b>"Pluggable architecture (ADR-0004): "</b>
-            "PiNAS does not lock you to a single agent. Interactive chat, profiles, and approval prompts arrive in Phase 4 — pick any backend below and keep full control over what runs on your Pi."
+            "PiNAS does not lock you to a single agent. Open any device and switch to its "
+            <b>"Agent"</b>
+            " tab to configure a profile, test connectivity, or start chatting."
         </div>
         {render(presets, |list| {
             view! {
@@ -62,9 +64,7 @@ fn agent_card(p: AgentPreset) -> impl IntoView {
                 <div class="chip" style="overflow-x:auto"><b>"Endpoint"</b><code>{ep}</code></div>
             })}
             <div class="row">
-                <button class="btn ghost" disabled=true title="Agent chat & profile management arrive in Phase 4">
-                    "Configure in Phase 4"
-                </button>
+                <span class="chip">"Configure inside Device → Agent"</span>
             </div>
         </div>
     }

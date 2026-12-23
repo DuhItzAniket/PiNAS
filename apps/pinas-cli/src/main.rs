@@ -4,8 +4,9 @@ use anyhow::{Context, bail};
 use clap::{Parser, Subcommand, ValueEnum};
 use pinas_core::discovery::DiscoverOptions;
 use pinas_core::protocol::{
-    AddDeviceRequest, AgentTransportKind, Capability, ConnectionState, Endpoint, EndpointKind, LogQuery,
-    PowerAction, RecipeAction, RecipeRunRequest, ServiceAction, Support,
+    AddDeviceRequest, AgentChatMessage, AgentChatRequest, AgentTransportKind, Capability, ConnectionState,
+    Endpoint, EndpointKind, LogQuery, PowerAction, RecipeAction, RecipeRunRequest, SaveAgentProfileRequest,
+    ServiceAction, Support,
 };
 use pinas_core::recipes::Compatibility;
 use pinas_core::ssh::TerminalChunk;
@@ -318,6 +319,55 @@ enum Command {
     WifiScan {
         /// Device name, hostname, or UUID.
         device: String,
+    },
+    /// List saved AI agent profiles for a device.
+    AgentProfiles {
+        /// Device name, hostname, or UUID.
+        device: String,
+    },
+    /// Save an AI agent profile for a device (built from a preset).
+    AgentAdd {
+        /// Device name, hostname, or UUID.
+        device: String,
+        /// Preset id (`zeroclaw`, `generic-acp`, `ollama`, `openai-compatible`, `custom-cli`).
+        #[arg(long)]
+        preset: String,
+        /// Display name.
+        #[arg(long)]
+        name: String,
+        /// Override command (for ACP / interactive CLI presets).
+        #[arg(long)]
+        command: Option<String>,
+        /// Override endpoint URL (for OpenAI-compatible HTTP presets).
+        #[arg(long)]
+        endpoint: Option<String>,
+        /// Default model name.
+        #[arg(long)]
+        model: Option<String>,
+        /// Tunnel HTTP requests through SSH `direct-tcpip`.
+        #[arg(long)]
+        ssh_tunnel: bool,
+        /// Mark as default agent for this device.
+        #[arg(long)]
+        default: bool,
+    },
+    /// Probe connectivity and version of a device's AI agent profile (or preset id).
+    AgentProbe {
+        /// Device name, hostname, or UUID.
+        device: String,
+        /// Saved profile id or preset id (defaults to `zeroclaw`).
+        profile_id: Option<String>,
+    },
+    /// Send a single chat message to a device's AI agent.
+    Chat {
+        /// Device name, hostname, or UUID.
+        device: String,
+        /// Profile id or preset id (defaults to device default or `zeroclaw`).
+        #[arg(long)]
+        profile: Option<String>,
+        /// Prompt message.
+        #[arg(trailing_var_arg = true, required = true)]
+        prompt: Vec<String>,
     },
     /// Remove a saved device and delete its stored secrets.
     Remove {
@@ -840,6 +890,87 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
                     );
                 }
             }
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::AgentProfiles { device } => {
+            let core = open_core(cli.db.as_deref(), cli.ephemeral)?;
+            let d = core.resolve_device(&device).map_err(|e| anyhow::anyhow!("{e}"))?;
+            let list = core.list_agent_profiles(&d.id).map_err(|e| anyhow::anyhow!("{e}"))?;
+            if list.is_empty() {
+                println!("No saved agent profiles for {}. Run `pinas agent-add`.", d.name);
+            } else {
+                for p in list {
+                    let def = if p.is_default { " [default]" } else { "" };
+                    println!("{}  {} ({:?}, preset={}){def}", p.id, p.name, p.transport, p.preset_id);
+                }
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::AgentAdd { device, preset, name, command, endpoint, model, ssh_tunnel, default } => {
+            let core = open_core(cli.db.as_deref(), cli.ephemeral)?;
+            let d = core.resolve_device(&device).map_err(|e| anyhow::anyhow!("{e}"))?;
+            let base = pinas_core::agent::preset_by_id(&preset)
+                .with_context(|| format!("Unknown preset `{preset}`. Run `pinas agents`."))?;
+            let saved = core
+                .save_agent_profile(SaveAgentProfileRequest {
+                    id: None,
+                    device_id: d.id,
+                    preset_id: base.id,
+                    name,
+                    transport: base.transport,
+                    command: command.or(base.default_command),
+                    endpoint: endpoint.or(base.default_endpoint),
+                    model,
+                    via_ssh_tunnel: ssh_tunnel,
+                    api_key: None,
+                    is_default: default,
+                })
+                .map_err(|e| anyhow::anyhow!("{e}"))?;
+            println!("Saved agent profile {} ({}) on {}.", saved.name, saved.id, d.name);
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::AgentProbe { device, profile_id } => {
+            let core = open_core(cli.db.as_deref(), cli.ephemeral)?;
+            let d = core.resolve_device(&device).map_err(|e| anyhow::anyhow!("{e}"))?;
+            let pid = match profile_id {
+                Some(p) => p,
+                None => core
+                    .list_agent_profiles(&d.id)
+                    .ok()
+                    .and_then(|v| v.into_iter().next().map(|p| p.id))
+                    .unwrap_or_else(|| "zeroclaw".into()),
+            };
+            let res = core.agent_probe(&d.id, &pid).await.map_err(|e| anyhow::anyhow!("{e}"))?;
+            println!(
+                "Agent probe ok={}: {} (name={:?}, version={:?})",
+                res.ok, res.details, res.agent_name, res.agent_version
+            );
+            Ok(if res.ok { ExitCode::SUCCESS } else { ExitCode::FAILURE })
+        }
+        Command::Chat { device, profile, prompt } => {
+            let core = open_core(cli.db.as_deref(), cli.ephemeral)?;
+            let d = core.resolve_device(&device).map_err(|e| anyhow::anyhow!("{e}"))?;
+            let pid = match profile {
+                Some(p) => p,
+                None => core
+                    .list_agent_profiles(&d.id)
+                    .ok()
+                    .and_then(|v| v.into_iter().next().map(|p| p.id))
+                    .unwrap_or_else(|| "zeroclaw".into()),
+            };
+            let text = prompt.join(" ");
+            let reply = core
+                .agent_chat(
+                    &d.id,
+                    AgentChatRequest {
+                        profile_id: pid,
+                        session_id: None,
+                        messages: vec![AgentChatMessage { role: "user".into(), content: text }],
+                    },
+                )
+                .await
+                .map_err(|e| anyhow::anyhow!("{e}"))?;
+            println!("{}", reply.reply);
             Ok(ExitCode::SUCCESS)
         }
         Command::Remove { device } => {

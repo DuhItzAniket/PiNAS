@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Changed
 - Switched project license from `MIT OR Apache-2.0` to **Apache-2.0** (`LICENSE`).
 ### Added
+- **Phase 4: Pluggable AI Agents Runtime & Unified Chat UI**
+  - `pinas-store`: SQLite schema v2 (`agent_profiles` table with zero secret columns; API keys stored strictly in `SecretVault`)
+  - `pinas-ssh`: non-PTY line-delimited `spawn_stdio` and `open_direct_tcpip` SSH tunnel streams
+  - `pinas-agent`: async ACP JSON-RPC 2.0 helpers (`acp.rs`, verified live against ZeroClaw 0.9.1) and pure-Rust OpenAI-compatible HTTP/1.1 + `rustls` (`ring`) client (`openai.rs`) working over direct TCP, TLS, or SSH `direct-tcpip` tunnels
+  - `pinas-core`: `agents` module (`list_agent_profiles`, `save_agent_profile`, `delete_agent_profile`, `agent_probe`, `agent_chat`, `zeroclaw_status`)
+  - `pinas-cli`: `agent-profiles`, `agent-add`, `agent-probe`, and `chat` subcommands
+  - `apps/pinas-app`: **Agent** tab in Device Detail (profile selector/editor built from presets, live Test Connection probe, ZeroClaw status, unified Chat UI, and jump to Terminal for CLI agents)
+- **Phase 3: Network & Recipe Engine**
+  - Added `recipes/wifi-client` and `validate_and_resolve_params` / `resolve_endpoints` in `pinas-recipes`
+  - `pinas-core`: `recipe_engine` (snapshots, `0600` env files, 3-minute `systemd-run` auto-rollback watchdog, verify/commit/rollback, endpoint auto-registration) and `network` (`ip`/`nmcli`/`iw` parsers + pure-Rust `qrcodegen` inline SVG hotspot QR with PSK redaction)
+  - `pinas-cli`: `recipe-check`, `recipe-apply`, `recipe-rollback`, `network`, and `wifi-scan`
+  - `apps/pinas-app`: **Network** tab (USB/Wi-Fi/Hotspot cards, scannable QR, Wi-Fi scanner/connect) and live **Recipes** tab (`check` status badges, typed param forms, Apply/Rollback, parsed `JobEvent` logs)
+  - Hardware fixes from live Pi Zero 2 W (Debian 13 trixie) USB testing: `/usr/sbin/iw` non-root PATH fallback and `sudo -n` fail-fast in `SshSession::exec_sudo`
 - **Pluggable AI Agent Architecture (ADR-0004)**
   - `docs/adr/0004-pluggable-agent-backends.md`, updated `docs/adr/0003-zeroclaw-acp.md`, `docs/ARCHITECTURE.md`, `docs/IMPLEMENTATION_PLAN.md` (Phase 4 → Pluggable AI Agents), and `README.md`
   - `pinas-protocol`: `AgentTransportKind`, `AgentPreset`, `AgentProfile`

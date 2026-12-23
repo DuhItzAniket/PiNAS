@@ -3,10 +3,11 @@ use pinas_core::discovery::DiscoverOptions;
 use pinas_core::ssh::TerminalChunk;
 use pinas_core::{Catalog, PiNasCore};
 use pinas_protocol::{
-    AddDeviceRequest, AgentPreset, AppInfo, AuditEntry, BoardSummary, BootConfig, DeviceId, DeviceInventory,
-    DeviceSummary, DiscoveredCandidate, Endpoint, EndpointKind, ErrorInfo, ErrorKind, ExecOutput, FileEntry,
-    LogQuery, NetworkOverview, PackageSummary, PowerAction, ProbeHostResult, RecipeCheckResult, RecipeDetail,
-    RecipeRunOutcome, RecipeRunRequest, RecipeSummary, RecommendedApp, ServiceAction, ServiceInfo,
+    AddDeviceRequest, AgentChatReply, AgentChatRequest, AgentPreset, AgentProbeResult, AgentProfile, AppInfo,
+    AuditEntry, BoardSummary, BootConfig, DeviceId, DeviceInventory, DeviceSummary, DiscoveredCandidate,
+    Endpoint, EndpointKind, ErrorInfo, ErrorKind, ExecOutput, FileEntry, LogQuery, NetworkOverview,
+    PackageSummary, PowerAction, ProbeHostResult, RecipeCheckResult, RecipeDetail, RecipeRunOutcome,
+    RecipeRunRequest, RecipeSummary, RecommendedApp, SaveAgentProfileRequest, ServiceAction, ServiceInfo,
     SystemSettings, TelemetrySnapshot, TerminalEvent, WifiNetwork,
 };
 use std::time::Duration;
@@ -506,6 +507,56 @@ pub async fn wifi_forget(
     name: String,
 ) -> Result<(), ErrorInfo> {
     state.core.wifi_forget(&device_id, &name).await
+}
+
+// ───────────────────────── Phase 4: Pluggable AI Agents ─────────────────────────
+
+#[tauri::command]
+pub fn list_agent_profiles(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+) -> Result<Vec<AgentProfile>, ErrorInfo> {
+    state.core.list_agent_profiles(&device_id)
+}
+
+#[tauri::command]
+pub fn save_agent_profile(
+    state: State<'_, AppState>,
+    request: SaveAgentProfileRequest,
+) -> Result<AgentProfile, ErrorInfo> {
+    state.core.save_agent_profile(request)
+}
+
+#[tauri::command]
+pub fn delete_agent_profile(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+    profile_id: String,
+) -> Result<bool, ErrorInfo> {
+    state.core.delete_agent_profile(&device_id, &profile_id)
+}
+
+#[tauri::command]
+pub async fn agent_probe(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+    profile_id: String,
+) -> Result<AgentProbeResult, ErrorInfo> {
+    state.core.agent_probe(&device_id, &profile_id).await
+}
+
+#[tauri::command]
+pub async fn agent_chat(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+    request: AgentChatRequest,
+) -> Result<AgentChatReply, ErrorInfo> {
+    state.core.agent_chat(&device_id, request).await
+}
+
+#[tauri::command]
+pub async fn zeroclaw_status(state: State<'_, AppState>, device_id: DeviceId) -> Result<String, ErrorInfo> {
+    state.core.zeroclaw_status(&device_id).await
 }
 
 #[cfg(test)]
