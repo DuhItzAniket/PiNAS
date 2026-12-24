@@ -12,6 +12,7 @@ pub mod network;
 pub mod recipe_engine;
 pub mod redact;
 pub mod session_pool;
+pub mod storage;
 
 pub use manager::PiNasCore;
 pub use pinas_agent as agent;
@@ -154,6 +155,6 @@ mod tests {
             .filter(|(_, c)| c.is_offerable())
             .map(|(r, _)| r.manifest.recipe.id.as_str())
             .collect();
-        assert_eq!(ok, vec!["usb-gadget-ethernet"]);
+        assert_eq!(ok, vec!["usb-gadget-ethernet", "samba-share", "nfs-export"]);
     }
 }

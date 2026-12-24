@@ -1,0 +1,57 @@
+[recipe]
+id = "nfs-export"
+name = "NFS Export"
+version = "1.0.0"
+category = "storage"
+summary = "Export a folder over NFS for fast Linux/macOS LAN mounts."
+reboot = "none"
+connection_risk = "none"
+
+[requires]
+capabilities = []
+min_debian = 12
+
+[params.export_name]
+type = "string"
+label = "Export name"
+default = "nas"
+min_len = 1
+max_len = 32
+
+[params.export_path]
+type = "string"
+label = "Folder path on Pi"
+default = "/srv/pinas/public"
+min_len = 1
+max_len = 200
+
+[params.client_cidr]
+type = "ipv4_cidr"
+label = "Allowed client subnet"
+default = "192.168.0.0/16"
+
+[params.read_only]
+type = "bool"
+label = "Read-only export"
+default = false
+
+[snapshot]
+paths = ["/etc/exports.d"]
+nm_connections = false
+
+[steps.check]
+script = "scripts/check.sh"
+run_as = "root"
+
+[steps.apply]
+script = "scripts/apply.sh"
+run_as = "root"
+timeout_secs = 240
+
+[steps.verify]
+script = "scripts/verify.sh"
+run_as = "root"
+
+[steps.rollback]
+script = "scripts/rollback.sh"
+run_as = "root"

@@ -97,6 +97,8 @@ pub fn builtin() -> &'static [Recipe] {
             builtin_recipe!("usb-gadget-ethernet"),
             builtin_recipe!("wifi-access-point"),
             builtin_recipe!("wifi-client"),
+            builtin_recipe!("samba-share"),
+            builtin_recipe!("nfs-export"),
             builtin_recipe!("zeroclaw-install"),
         ]
     })

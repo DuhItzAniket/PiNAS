@@ -1,0 +1,72 @@
+[recipe]
+id = "samba-share"
+name = "Samba Share (SMB / Time Machine)"
+version = "1.0.0"
+category = "storage"
+summary = "Create a Windows/macOS/Linux network file share with optional guest access, Windows discovery (wsdd2), and Time Machine support."
+reboot = "none"
+connection_risk = "none"
+
+[requires]
+capabilities = []
+min_debian = 12
+
+[params.share_name]
+type = "string"
+label = "Share name"
+default = "public"
+min_len = 1
+max_len = 32
+
+[params.share_path]
+type = "string"
+label = "Folder path on Pi"
+default = "/srv/pinas/public"
+min_len = 1
+max_len = 200
+
+[params.guest_ok]
+type = "bool"
+label = "Allow guest access (no login)"
+default = false
+
+[params.read_only]
+type = "bool"
+label = "Read-only share"
+default = false
+
+[params.time_machine]
+type = "bool"
+label = "Enable macOS Time Machine (vfs_fruit)"
+default = false
+
+[params.smb_user]
+type = "string"
+label = "Samba username (optional)"
+default = ""
+
+[params.smb_password]
+type = "secret"
+label = "Samba password (optional; leave blank to keep existing)"
+max_len = 128
+
+[snapshot]
+paths = ["/etc/samba/smb.conf", "/etc/samba/pinas.d"]
+nm_connections = false
+
+[steps.check]
+script = "scripts/check.sh"
+run_as = "root"
+
+[steps.apply]
+script = "scripts/apply.sh"
+run_as = "root"
+timeout_secs = 240
+
+[steps.verify]
+script = "scripts/verify.sh"
+run_as = "root"
+
+[steps.rollback]
+script = "scripts/rollback.sh"
+run_as = "root"

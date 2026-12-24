@@ -1147,6 +1147,153 @@ pub struct NetworkOverview {
     pub usb_gadget_ip: Option<String>,
 }
 
+// ───────────────────────── Phase 5: NAS & Storage types ─────────────────────────
+
+/// Partition entry reported by `lsblk`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PartitionInfo {
+    /// Short kernel name (e.g. `sda1`, `mmcblk0p2`).
+    pub name: String,
+    /// Full device path (e.g. `/dev/sda1`).
+    pub path: String,
+    /// Partition size in bytes.
+    pub size_bytes: u64,
+    /// Filesystem type (`ext4`, `exfat`, `vfat`, ...).
+    pub fstype: Option<String>,
+    /// Filesystem UUID.
+    pub uuid: Option<String>,
+    /// Filesystem label.
+    pub label: Option<String>,
+    /// Active mount point, if mounted.
+    pub mountpoint: Option<String>,
+    /// True for boot/root/swap system partitions (never offered for destructive actions).
+    pub is_system: bool,
+}
+
+/// Physical block device discovered on the Pi.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BlockDevice {
+    /// Short kernel name (e.g. `sda`, `nvme0n1`, `mmcblk0`).
+    pub name: String,
+    /// Full device path (e.g. `/dev/sda`).
+    pub path: String,
+    /// Drive model string, if reported.
+    pub model: Option<String>,
+    /// Drive serial number, if reported.
+    pub serial: Option<String>,
+    /// Transport (`usb`, `nvme`, `mmc`, `sata`, ...).
+    pub transport: Option<String>,
+    /// Total capacity in bytes.
+    pub size_bytes: u64,
+    /// True if removable media.
+    pub removable: bool,
+    /// True if this disk hosts `/`, `/boot`, `/boot/firmware`, `[SWAP]`, or `mmcblk0`.
+    pub is_system_disk: bool,
+    /// True if `smartctl` can likely inspect this device (`usb`, `sata`, `nvme`).
+    pub smart_capable: bool,
+    /// Child partitions.
+    pub partitions: Vec<PartitionInfo>,
+}
+
+/// Filesystem format offered by the safe disk format wizard.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FormatFilesystem {
+    /// Linux native ext4 (recommended for Pi-only NAS drives).
+    Ext4,
+    /// exFAT (readable directly on Windows/macOS/Linux).
+    Exfat,
+}
+
+/// Guarded destructive format request verified against live disk identity before running.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FormatDiskRequest {
+    /// Target whole-disk path (e.g. `/dev/sda`).
+    pub device_path: String,
+    /// Expected serial number (must match live `lsblk` when present).
+    pub expected_serial: Option<String>,
+    /// Expected exact size in bytes (must match live `lsblk`).
+    pub expected_size_bytes: u64,
+    /// Filesystem to create.
+    pub filesystem: FormatFilesystem,
+    /// Optional volume label.
+    pub label: String,
+    /// Typed confirmation matching the bare disk name (e.g. `sda`).
+    pub confirm_device_name: String,
+}
+
+/// Request to mount a partition by UUID (optionally persisting via `/etc/fstab` with `nofail`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MountRequest {
+    /// Filesystem UUID.
+    pub uuid: String,
+    /// Target directory under `/mnt/`, `/srv/`, or `/media/`.
+    pub mountpoint: String,
+    /// Filesystem type (`auto`, `ext4`, `exfat`, ...).
+    pub fstype: String,
+    /// Optional owning username to `chown` the mounted directory.
+    pub owner: Option<String>,
+    /// Persist in `/etc/fstab` using `nofail,x-systemd.device-timeout=10`.
+    pub persistent_fstab: bool,
+}
+
+/// Managed Samba share definition parsed from `/etc/samba/pinas.d/*.conf`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SambaShare {
+    /// Share name (as seen in `\\host\<name>`).
+    pub name: String,
+    /// Local directory path exported on the Pi.
+    pub path: String,
+    /// Optional description.
+    pub comment: String,
+    /// Read-only flag.
+    pub read_only: bool,
+    /// Guest access flag.
+    pub guest_ok: bool,
+    /// macOS Time Machine (`vfs_fruit`) enabled.
+    pub time_machine: bool,
+    /// Allowed Samba usernames (if restricted).
+    pub valid_users: Option<String>,
+}
+
+/// Drive SMART health summary from `smartctl -j -H -A`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SmartHealth {
+    /// Queried block device path.
+    pub device_path: String,
+    /// True if `smartctl` returned valid SMART data.
+    pub available: bool,
+    /// Overall SMART self-assessment (`Some(true)` = PASSED).
+    pub passed: Option<bool>,
+    /// Drive temperature in Celsius, if reported.
+    pub temperature_c: Option<i32>,
+    /// Power-on hours, if reported.
+    pub power_on_hours: Option<u64>,
+    /// Human-readable status summary.
+    pub summary: String,
+    /// Optional USB bridge or missing-tool warning.
+    pub warning: Option<String>,
+}
+
+/// Full Storage & NAS snapshot shown in the Storage tab.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StorageOverview {
+    /// Physical block devices (excluding `loop` and `zram`).
+    pub disks: Vec<BlockDevice>,
+    /// Managed Samba shares.
+    pub shares: Vec<SambaShare>,
+    /// True if `smbd` is installed.
+    pub samba_installed: bool,
+    /// True if `smbd` service is active.
+    pub samba_active: bool,
+    /// True if `wsdd2` Windows discovery daemon is active.
+    pub wsdd_active: bool,
+    /// Active PiNAS-managed NFS export lines.
+    pub nfs_exports: Vec<String>,
+    /// Recommended hostname/IP for `\\<host>\<share>` / `smb://<host>/<share>`.
+    pub smb_host_hint: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
