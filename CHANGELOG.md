@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Changed
 - Switched project license from `MIT OR Apache-2.0` to **Apache-2.0** (`LICENSE`).
 ### Added
+- **Phase 7: Mobile**
+  - `pinas-store`: AES-256-GCM `EncryptedFileVault` (atomic `0600` writes, `PNV1` envelope, zero plaintext keys on flash) and iOS `IosKeychainVault` (`apple-native-keyring-store/protected`)
+  - Android native integration (`MainActivity.kt` & `AndroidManifest.xml`): **Android Keystore** wrapping key (`pinas_vault_master_v1`), `WifiManager.MulticastLock` for mDNS, edge-to-edge light/dark status-bar & nav-bar icon contrast sync, and `WifiNetworkSuggestion` hotspot onboarding helper
+  - `pinas-discovery`: prefers resolved IPv4 addresses over `.local` hostnames for Android mDNS compatibility
+  - Encrypted short-lived QR pairing (`pinas-pair://v1/...`, AES-256-GCM + PBKDF2-HMAC-SHA256 100k iterations, 6-digit PIN, 5-min TTL): `pinas-core::pairing`, CLI (`pair-export`, `pair-import`), Tauri commands (`export_pairing`, `import_pairing`), and GUI Pair modal/import UI
+  - Mobile UX: expanded touch terminal keyboard bar (`Ctrl+C`, `Ctrl+D`, `Tab`, `Esc`, arrows, `|`, `/`, `~`), background-paused telemetry polling (`visibilitychange`), `Info.ios.plist` (`NSLocalNetworkUsageDescription`, `NSBonjourServices`), and `docs/MOBILE.md`
+- **UI Remodel**
+  - Monochrome stroke SVG icons (`src/icons.rs`), context-aware Help & About slide-over drawer (`src/help.rs`), flat zinc/carbon design tokens, and streamlined mobile top bar + 5-tab bottom nav
 - **Phase 6: Flash & Provisioning**
   - `pinas-flash`: official Raspberry Pi OS catalog fetcher (`rustls` + `ring`) with offline fallback, cross-platform removable-disk enumeration + hard non-removable write guard, cloud-init NoCloud generator (`meta-data`, `user-data`, `network-config`, `config.txt` USB gadget), and pure-Rust `.xz` (`lzma-rs`) + SHA-256 (`ring`) raw writer
   - `pinas-core::flash_ops`, CLI (`flash-catalog`, `flash-disks`, `flash-preconfig`), and GUI **Flash SD** page wired from Add-Device Wizard Step 2

@@ -8,7 +8,9 @@ use crate::icons::{Ico, Icon};
 use crate::ipc;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use pinas_protocol::{AuditEntry, ConnectionState, DeviceId, DeviceInventory, DeviceSummary, ErrorInfo};
+use pinas_protocol::{
+    AuditEntry, ConnectionState, DeviceId, DeviceInventory, DeviceSummary, ErrorInfo, PairingExport,
+};
 use serde::Serialize;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -40,6 +42,13 @@ struct AuditArgs {
     limit: Option<usize>,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ExportPairArgs {
+    device_id: DeviceId,
+    ttl_secs: Option<u64>,
+}
+
 #[component]
 pub fn DeviceDetail(device_id: DeviceId, route: RwSignal<Route>) -> impl IntoView {
     let tab = RwSignal::new(Tab::Dashboard);
@@ -49,6 +58,8 @@ pub fn DeviceDetail(device_id: DeviceId, route: RwSignal<Route>) -> impl IntoVie
     let log_unit_filter = RwSignal::new(String::new());
     let action_err: RwSignal<Option<ErrorInfo>> = RwSignal::new(None);
     let busy = RwSignal::new(false);
+    let pair_data: RwSignal<Option<PairingExport>> = RwSignal::new(None);
+    let pairing_busy = RwSignal::new(false);
 
     let load_device = move || {
         spawn_local(async move {
@@ -126,6 +137,30 @@ pub fn DeviceDetail(device_id: DeviceId, route: RwSignal<Route>) -> impl IntoVie
                 }}
             </div>
             <div class="row">
+                <button
+                    class="btn ghost"
+                    disabled=move || pairing_busy.get()
+                    on:click=move |_| {
+                        if pair_data.get().is_some() {
+                            pair_data.set(None);
+                            return;
+                        }
+                        action_err.set(None);
+                        pairing_busy.set(true);
+                        spawn_local(async move {
+                            match ipc::invoke::<_, PairingExport>(
+                                "export_pairing",
+                                &ExportPairArgs { device_id, ttl_secs: Some(300) },
+                            )
+                            .await
+                            {
+                                Ok(exp) => pair_data.set(Some(exp)),
+                                Err(e) => action_err.set(Some(e)),
+                            }
+                            pairing_busy.set(false);
+                        });
+                    }
+                >{move || if pairing_busy.get() { "Pairing…" } else { "Pair" }}</button>
                 <button class="icon-btn" title="Refresh" aria-label="Refresh" on:click=move |_| load_inventory()>
                     <Ico icon=Icon::Refresh size=15 />
                 </button>
@@ -190,6 +225,19 @@ pub fn DeviceDetail(device_id: DeviceId, route: RwSignal<Route>) -> impl IntoVie
         </div>
 
         {move || action_err.get().map(error_banner)}
+
+        {move || pair_data.get().map(|exp| view! {
+            <div class="card stack" style="margin-bottom:16px">
+                <div class="row between">
+                    <h3>{format!("Pair · {}", exp.device_name)}</h3>
+                    <button class="btn ghost key-btn" on:click=move |_| pair_data.set(None)>"Close"</button>
+                </div>
+                <div class="qr-box-lg" inner_html=exp.qr_svg></div>
+                <div class="pin-display">{exp.pin}</div>
+                <input readonly=true prop:value=exp.token style="font-family:var(--mono);font-size:12px" />
+                <div class="sub" style="text-align:center">{format!("Expires in {} min", exp.expires_in_secs / 60)}</div>
+            </div>
+        })}
 
         {move || match tab.get() {
             Tab::Dashboard => {
@@ -294,10 +342,18 @@ fn TerminalPane(device_id: DeviceId) -> impl IntoView {
     view! {
         <div class="card stack" style="padding:12px">
             <div class="row between">
-                <div class="row">
+                <div class="term-keys">
                     <button class="btn ghost key-btn" on:click=move |_| ipc::term_send_text("\x03")>"Ctrl+C"</button>
+                    <button class="btn ghost key-btn" on:click=move |_| ipc::term_send_text("\x04")>"Ctrl+D"</button>
                     <button class="btn ghost key-btn" on:click=move |_| ipc::term_send_text("\t")>"Tab"</button>
                     <button class="btn ghost key-btn" on:click=move |_| ipc::term_send_text("\x1b")>"Esc"</button>
+                    <button class="btn ghost key-btn" on:click=move |_| ipc::term_send_text("\x1b[A")>"↑"</button>
+                    <button class="btn ghost key-btn" on:click=move |_| ipc::term_send_text("\x1b[B")>"↓"</button>
+                    <button class="btn ghost key-btn" on:click=move |_| ipc::term_send_text("\x1b[D")>"←"</button>
+                    <button class="btn ghost key-btn" on:click=move |_| ipc::term_send_text("\x1b[C")>"→"</button>
+                    <button class="btn ghost key-btn" on:click=move |_| ipc::term_send_text("|")>"|"</button>
+                    <button class="btn ghost key-btn" on:click=move |_| ipc::term_send_text("/")>"/"</button>
+                    <button class="btn ghost key-btn" on:click=move |_| ipc::term_send_text("~")>"~"</button>
                     <button class="btn ghost key-btn" on:click=move |_| ipc::term_send_text("clear\n")>"Clear"</button>
                 </div>
                 <button class="btn ghost key-btn" on:click=move |_| {

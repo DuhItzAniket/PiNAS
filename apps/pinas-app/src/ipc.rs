@@ -18,6 +18,42 @@ extern "C" {
 
     #[wasm_bindgen(js_namespace = ["window", "pinasTerm"], js_name = sendText)]
     pub fn term_send_text(text: &str);
+
+    #[wasm_bindgen(js_namespace = ["window", "__PINAS_ANDROID__"], js_name = setSystemBarTheme)]
+    fn android_set_bar_raw(is_dark: bool);
+
+    #[wasm_bindgen(js_namespace = ["window", "__PINAS_ANDROID__"], js_name = openWifiSettings)]
+    fn android_open_wifi_raw();
+
+    #[wasm_bindgen(js_namespace = ["window", "__PINAS_ANDROID__"], js_name = suggestHotspot)]
+    fn android_suggest_hotspot_raw(ssid: &str, passphrase: &str) -> String;
+}
+
+/// True when running inside the Android WebView with the native `PinasAndroidBridge`.
+pub fn has_android_bridge() -> bool {
+    web_sys::window()
+        .and_then(|w| js_sys::Reflect::get(&w, &JsValue::from_str("__PINAS_ANDROID__")).ok())
+        .is_some_and(|v| !v.is_undefined() && !v.is_null())
+}
+
+/// Sync Android system status/navigation bar icon contrast with the active theme.
+pub fn android_set_system_bars(is_dark: bool) {
+    if has_android_bridge() {
+        android_set_bar_raw(is_dark);
+    }
+}
+
+/// Suggest a Wi-Fi hotspot (API 29+) and open Android's internet panel.
+pub fn android_suggest_hotspot(ssid: &str, passphrase: &str) -> Option<String> {
+    if has_android_bridge() { Some(android_suggest_hotspot_raw(ssid, passphrase)) } else { None }
+}
+
+/// Open Android's Wi-Fi/internet settings panel.
+#[allow(dead_code)]
+pub fn android_open_wifi_settings() {
+    if has_android_bridge() {
+        android_open_wifi_raw();
+    }
 }
 
 /// True when running inside the Tauri shell (false in a plain browser via `trunk serve`).

@@ -8,8 +8,14 @@ use pinas_protocol::{
     DeviceId, DeviceInventory, DeviceSummary, EndpointKind, ErrorInfo, PowerAction, TelemetrySnapshot,
 };
 use serde::Serialize;
+use wasm_bindgen::JsCast as _;
+use wasm_bindgen::closure::Closure;
 
 const MAX_SAMPLES: usize = 30;
+
+fn is_document_hidden() -> bool {
+    web_sys::window().and_then(|w| w.document()).is_some_and(|d| d.hidden())
+}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -94,7 +100,7 @@ pub fn DashboardTab(
         });
     };
 
-    // Initial sample + 3-second polling loop paused when leaving tab
+    // Initial sample + 3-second polling loop paused when leaving tab or backgrounded.
     sample_once();
     spawn_local(async move {
         while alive.get_untracked() {
@@ -102,12 +108,31 @@ pub fn DashboardTab(
             if !alive.get_untracked() {
                 break;
             }
-            if auto_refresh.get_untracked() {
+            if auto_refresh.get_untracked() && !is_document_hidden() {
                 sample_once();
             }
         }
     });
-    on_cleanup(move || alive.set(false));
+
+    // Resume telemetry immediately when returning from background.
+    let vis_cb = Closure::<dyn FnMut()>::new(move || {
+        if alive.get_untracked() && auto_refresh.get_untracked() && !is_document_hidden() {
+            sample_once();
+        }
+    });
+    if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
+        let _ = doc.add_event_listener_with_callback("visibilitychange", vis_cb.as_ref().unchecked_ref());
+    }
+    let vis_cb = StoredValue::new_local(vis_cb);
+    on_cleanup(move || {
+        alive.set(false);
+        vis_cb.with_value(|cb| {
+            if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
+                let _ =
+                    doc.remove_event_listener_with_callback("visibilitychange", cb.as_ref().unchecked_ref());
+            }
+        });
+    });
 
     let run_power = move |action: PowerAction| {
         confirm_power.set(None);

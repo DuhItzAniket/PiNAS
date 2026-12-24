@@ -5,8 +5,8 @@ use clap::{Parser, Subcommand, ValueEnum};
 use pinas_core::discovery::DiscoverOptions;
 use pinas_core::protocol::{
     AddDeviceRequest, AgentChatMessage, AgentChatRequest, AgentTransportKind, Capability, ConnectionState,
-    Endpoint, EndpointKind, LogQuery, MountRequest, PowerAction, PreconfigOptions, RecipeAction,
-    RecipeRunRequest, SaveAgentProfileRequest, ServiceAction, Support,
+    Endpoint, EndpointKind, LogQuery, MountRequest, PairingImportRequest, PowerAction, PreconfigOptions,
+    RecipeAction, RecipeRunRequest, SaveAgentProfileRequest, ServiceAction, Support,
 };
 use pinas_core::recipes::Compatibility;
 use pinas_core::ssh::TerminalChunk;
@@ -442,6 +442,23 @@ enum Command {
         /// Enable USB cable gadget networking (`dtoverlay=dwc2,dr_mode=peripheral`).
         #[arg(long)]
         usb_gadget: bool,
+    },
+    /// Export a saved device as an encrypted, short-lived pairing code + 6-digit PIN.
+    PairExport {
+        /// Device name, hostname, or UUID.
+        device: String,
+        /// Lifetime in seconds (clamped to 60..=900).
+        #[arg(long, default_value_t = 300)]
+        ttl: u64,
+    },
+    /// Import a paired device using a `pinas-pair://v1/...` token and 6-digit PIN.
+    PairImport {
+        /// Encrypted pairing token (`pinas-pair://v1/...`).
+        #[arg(long)]
+        token: String,
+        /// 6-digit PIN shown by the exporting device.
+        #[arg(long)]
+        pin: String,
     },
     /// Remove a saved device and delete its stored secrets.
     Remove {
@@ -1189,6 +1206,24 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
                 )
                 .map_err(|e| anyhow::anyhow!("{e}"))?;
             println!("{}", out.summary);
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::PairExport { device, ttl } => {
+            let core = open_core(cli.db.as_deref(), cli.ephemeral)?;
+            let d = core.resolve_device(&device).map_err(|e| anyhow::anyhow!("{e}"))?;
+            let exp = core.export_pairing(&d.id, ttl).map_err(|e| anyhow::anyhow!("{e}"))?;
+            println!("Device:  {}", exp.device_name);
+            println!("Expires: {}s", exp.expires_in_secs);
+            println!("PIN:     {}", exp.pin);
+            println!("Token:   {}", exp.token);
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::PairImport { token, pin } => {
+            let core = open_core(cli.db.as_deref(), cli.ephemeral)?;
+            let dev = core
+                .import_pairing(PairingImportRequest { token, pin })
+                .map_err(|e| anyhow::anyhow!("{e}"))?;
+            println!("Imported {} ({}@{}) [{}]", dev.name, dev.username, dev.hostname, dev.id.0);
             Ok(ExitCode::SUCCESS)
         }
         Command::Remove { device } => {

@@ -152,8 +152,8 @@ flowchart LR
 | **4** | **[Pluggable Agents](https://github.com/DuhItzAniket/PiNAS/issues/5)** | ✅ | SQLite schema v2 profiles, ACP over SSH stdio (`zeroclaw-acp` v0.9.1 verified), pure-Rust OpenAI-compatible HTTP/TLS client (direct or SSH tunnel), unified Chat UI |
 | **5** | **[NAS](https://github.com/DuhItzAniket/PiNAS/issues/6)** | ✅ | Disk discovery (`lsblk`), guarded format wizard, `nofail` UUID mounts, Samba/Time Machine & NFS recipes, SMART health, Storage UI |
 | **6** | **[Flash](https://github.com/DuhItzAniket/PiNAS/issues/7)** | ✅ | Official OS catalog + offline fallback, removable-disk guard, pure-Rust `.xz` + SHA-256 writer, cloud-init pre-configuration, Flash SD UI |
-| **7** | **[Mobile](https://github.com/DuhItzAniket/PiNAS/issues/8)** | 🔜 | Android Keystore & MulticastLock, iOS Keychain & Bonjour, QR device pairing |
-| **8** | **[1.0](https://github.com/DuhItzAniket/PiNAS/issues/9)** | 📋 | Security audit, signed auto-updates, code signing, i18n, full hardware sign-off |
+| **7** | **[Mobile](https://github.com/DuhItzAniket/PiNAS/issues/8)** | ✅ | Android Keystore vault & MulticastLock, iOS Keychain & Bonjour, encrypted QR pairing, hotspot helper, touch terminal keys, background lifecycle |
+| **8** | **[1.0](https://github.com/DuhItzAniket/PiNAS/issues/9)** | 🔜 | Security audit, signed auto-updates, code signing, i18n, full hardware sign-off |
 
 👉 Full task checklists & risk register: **[docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)**
 

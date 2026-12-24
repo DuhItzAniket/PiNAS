@@ -40,11 +40,12 @@ pub fn initial() -> Theme {
     if prefers_dark { Theme::Dark } else { Theme::Light }
 }
 
-/// Apply to `<html data-theme=…>` and persist.
+/// Apply to `<html data-theme=…>`, sync Android system bars, and persist.
 pub fn apply(theme: Theme) {
     if let Some(el) = document().document_element() {
         let _ = el.set_attribute("data-theme", theme.as_str());
     }
+    crate::ipc::android_set_system_bars(theme == Theme::Dark);
     if let Some(s) = storage() {
         let _ = s.set_item(KEY, theme.as_str());
     }

@@ -7,10 +7,10 @@ use pinas_protocol::{
     AuditEntry, BoardSummary, BootConfig, CloudInitBundle, DeviceId, DeviceInventory, DeviceSummary,
     DiscoveredCandidate, Endpoint, EndpointKind, ErrorInfo, ErrorKind, ExecOutput, FileEntry,
     FlashSupportInfo, FlashWriteOutcome, FlashWriteRequest, FormatDiskRequest, LogQuery, MountRequest,
-    NetworkOverview, OsImageEntry, PackageSummary, PowerAction, PreconfigOptions, ProbeHostResult,
-    RecipeCheckResult, RecipeDetail, RecipeRunOutcome, RecipeRunRequest, RecipeSummary, RecommendedApp,
-    RemovableDisk, SaveAgentProfileRequest, ServiceAction, ServiceInfo, SmartHealth, StorageOverview,
-    SystemSettings, TelemetrySnapshot, TerminalEvent, WifiNetwork,
+    NetworkOverview, OsImageEntry, PackageSummary, PairingExport, PairingImportRequest, PowerAction,
+    PreconfigOptions, ProbeHostResult, RecipeCheckResult, RecipeDetail, RecipeRunOutcome, RecipeRunRequest,
+    RecipeSummary, RecommendedApp, RemovableDisk, SaveAgentProfileRequest, ServiceAction, ServiceInfo,
+    SmartHealth, StorageOverview, SystemSettings, TelemetrySnapshot, TerminalEvent, WifiNetwork,
 };
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
@@ -654,6 +654,25 @@ pub async fn flash_write_disk(
     request: FlashWriteRequest,
 ) -> Result<FlashWriteOutcome, ErrorInfo> {
     state.core.flash_write_disk(&request).await
+}
+
+// ───────────────────────── Phase 7: Mobile QR Pairing ─────────────────────────
+
+#[tauri::command]
+pub fn export_pairing(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+    ttl_secs: Option<u64>,
+) -> Result<PairingExport, ErrorInfo> {
+    state.core.export_pairing(&device_id, ttl_secs.unwrap_or(300))
+}
+
+#[tauri::command]
+pub fn import_pairing(
+    state: State<'_, AppState>,
+    request: PairingImportRequest,
+) -> Result<DeviceSummary, ErrorInfo> {
+    state.core.import_pairing(request)
 }
 
 #[cfg(test)]

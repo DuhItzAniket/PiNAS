@@ -4,7 +4,7 @@ use crate::icons::{Ico, Icon};
 use crate::ipc::{self, NoArgs};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use pinas_protocol::{ConnectionState, DeviceId, DeviceSummary, ErrorInfo};
+use pinas_protocol::{ConnectionState, DeviceId, DeviceSummary, ErrorInfo, PairingImportRequest};
 use serde::Serialize;
 
 #[derive(Serialize)]
@@ -13,11 +13,21 @@ struct DeviceIdArgs {
     device_id: DeviceId,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ImportPairArgs {
+    request: PairingImportRequest,
+}
+
 #[component]
 pub fn Devices(route: RwSignal<Route>) -> impl IntoView {
     let devices: Loaded<Vec<DeviceSummary>> = RwSignal::new(None);
     let action_err: RwSignal<Option<ErrorInfo>> = RwSignal::new(None);
     let busy: RwSignal<Option<DeviceId>> = RwSignal::new(None);
+    let show_pair = RwSignal::new(false);
+    let pair_token = RwSignal::new(String::new());
+    let pair_pin = RwSignal::new(String::new());
+    let pair_busy = RwSignal::new(false);
 
     let reload = move || {
         devices.set(None);
@@ -31,6 +41,7 @@ pub fn Devices(route: RwSignal<Route>) -> impl IntoView {
         <div class="page-head">
             {page_head("Devices")}
             <div class="row">
+                <button class="btn ghost" on:click=move |_| show_pair.update(|v| *v = !*v)>"Pair"</button>
                 <button class="icon-btn" title="Refresh" aria-label="Refresh" on:click=move |_| reload()>
                     <Ico icon=Icon::Refresh size=15 />
                 </button>
@@ -40,6 +51,55 @@ pub fn Devices(route: RwSignal<Route>) -> impl IntoView {
                 </button>
             </div>
         </div>
+        {move || show_pair.get().then(|| view! {
+            <div class="card stack" style="margin-bottom:14px">
+                <div class="row between">
+                    <h3>"Import paired device"</h3>
+                    <button class="btn ghost key-btn" on:click=move |_| show_pair.set(false)>"Close"</button>
+                </div>
+                <div class="form-grid">
+                    <label>"Pairing code"
+                        <input
+                            placeholder="pinas-pair://v1/..."
+                            prop:value=move || pair_token.get()
+                            on:input=move |ev| pair_token.set(event_target_value(&ev))
+                        />
+                    </label>
+                    <label>"6-digit PIN"
+                        <input
+                            placeholder="000000"
+                            maxlength="6"
+                            style="font-family:var(--mono)"
+                            prop:value=move || pair_pin.get()
+                            on:input=move |ev| pair_pin.set(event_target_value(&ev))
+                        />
+                    </label>
+                </div>
+                <div class="row">
+                    <button
+                        class="btn"
+                        disabled=move || pair_busy.get() || pair_token.get().trim().is_empty() || pair_pin.get().trim().len() != 6
+                        on:click=move |_| {
+                            action_err.set(None);
+                            pair_busy.set(true);
+                            let req = PairingImportRequest { token: pair_token.get(), pin: pair_pin.get() };
+                            spawn_local(async move {
+                                match ipc::invoke::<_, DeviceSummary>("import_pairing", &ImportPairArgs { request: req }).await {
+                                    Ok(dev) => {
+                                        pair_token.set(String::new());
+                                        pair_pin.set(String::new());
+                                        show_pair.set(false);
+                                        route.set(Route::Device(dev.id));
+                                    }
+                                    Err(e) => action_err.set(Some(e)),
+                                }
+                                pair_busy.set(false);
+                            });
+                        }
+                    >{move || if pair_busy.get() { "Importing…" } else { "Import" }}</button>
+                </div>
+            </div>
+        })}
         {move || action_err.get().map(error_banner)}
         {render(devices, move |list| {
             if list.is_empty() {
@@ -49,10 +109,13 @@ pub fn Devices(route: RwSignal<Route>) -> impl IntoView {
                             <Ico icon=Icon::Devices size=26 />
                         </div>
                         <h3>"No devices"</h3>
-                        <button class="btn" on:click=move |_| route.set(Route::AddDevice)>
-                            <Ico icon=Icon::Plus size=15 />
-                            <span>"Add Pi"</span>
-                        </button>
+                        <div class="row">
+                            <button class="btn" on:click=move |_| route.set(Route::AddDevice)>
+                                <Ico icon=Icon::Plus size=15 />
+                                <span>"Add Pi"</span>
+                            </button>
+                            <button class="btn ghost" on:click=move |_| show_pair.set(true)>"Pair"</button>
+                        </div>
                     </div>
                 }.into_any()
             } else {

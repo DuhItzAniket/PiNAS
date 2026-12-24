@@ -55,9 +55,10 @@ $env:NDK_HOME = "$env:ANDROID_HOME\ndk\28.2.13676358"
 cargo tauri android build --debug --apk --target aarch64
 ```
 
-## Status (Phases 2–6: Control, Network/Recipes, Pluggable Agents, NAS & Flash SD)
+## Status (Phases 2–7: Control, Network/Recipes, Pluggable Agents, NAS, Flash SD & Mobile)
 
-- App shell with sidebar (desktop) / bottom navigation (mobile), light & dark themes
+- Minimal hardware-console UI with monochrome SVG icons, context-aware Help drawer, light & dark themes (with Android system bar contrast sync), Android Keystore vault, mDNS `MulticastLock`, encrypted QR pairing, hotspot helper, expanded touch terminal bar, and background-paused telemetry
+- See [`docs/MOBILE.md`](../../docs/MOBILE.md) for Android, iOS, pairing, and store-readiness details
 - **Devices**: real SQLite (schema v2) + OS keychain persistence, Connect / Disconnect / Remove actions, onboarding empty state
 - **4-step Add-Device Wizard**: board picker → flashed check → live USB/mDNS/hostname discovery → TOFU fingerprint check & Ed25519 key onboarding
 - **Device Detail**:

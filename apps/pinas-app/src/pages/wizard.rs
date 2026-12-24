@@ -37,6 +37,9 @@ pub fn AddWizard(route: RwSignal<Route>) -> impl IntoView {
 
     // Step 3: Discovery & host
     let scan_host = RwSignal::new(String::new());
+    let ap_ssid = RwSignal::new("RP-Zero-AP".to_string());
+    let ap_pass = RwSignal::new(String::new());
+    let ap_status: RwSignal<Option<String>> = RwSignal::new(None);
     let scanning = RwSignal::new(false);
     let candidates: RwSignal<Vec<DiscoveredCandidate>> = RwSignal::new(Vec::new());
     let host = RwSignal::new(String::new());
@@ -271,6 +274,40 @@ pub fn AddWizard(route: RwSignal<Route>) -> impl IntoView {
                             </select>
                         </label>
                     </div>
+
+                    <details class="help-topic">
+                        <summary>"Join Pi Hotspot"</summary>
+                        <div class="stack" style="margin-top:8px">
+                            <div class="form-grid">
+                                <label>"Hotspot SSID"
+                                    <input prop:value=move || ap_ssid.get() on:input=move |ev| ap_ssid.set(event_target_value(&ev)) />
+                                </label>
+                                <label>"Password"
+                                    <input type="password" prop:value=move || ap_pass.get() on:input=move |ev| ap_pass.set(event_target_value(&ev)) />
+                                </label>
+                            </div>
+                            <div class="row">
+                                <button class="btn ghost" on:click=move |_| {
+                                    let ssid = ap_ssid.get();
+                                    let pw = ap_pass.get();
+                                    if let Some(res) = ipc::android_suggest_hotspot(&ssid, &pw) {
+                                        ap_status.set(Some(if res == "ok" {
+                                            format!("Suggested {ssid}. Select it in Wi-Fi panel, then continue.")
+                                        } else {
+                                            res
+                                        }));
+                                    } else {
+                                        ap_status.set(Some(format!("Join {ssid} in OS Wi-Fi settings, then continue.")));
+                                    }
+                                    host.set("192.168.4.1".into());
+                                    port.set("22".into());
+                                    kind.set(EndpointKind::Ap);
+                                    probe_res.set(None);
+                                }>"Connect to Hotspot"</button>
+                            </div>
+                            {move || ap_status.get().map(|m| view! { <div class="sub">{m}</div> })}
+                        </div>
+                    </details>
 
                     <div class="row between">
                         <button class="btn ghost" on:click=move |_| step.set(2)>
