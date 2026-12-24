@@ -1,3 +1,4 @@
+use crate::icons::{Ico, Icon};
 use crate::ipc;
 use crate::pages::error_banner;
 use leptos::prelude::*;
@@ -166,11 +167,10 @@ pub fn SystemTab(device_id: DeviceId) -> impl IntoView {
 
             <div class="card stack">
                 <div class="row between">
-                    <div>
-                        <h3>"OS Settings"</h3>
-                        <div class="sub">"Hostname, timezone, Wi-Fi country, and login password."</div>
-                    </div>
-                    <button class="btn ghost" on:click=move |_| load_all()>"↻ Refresh"</button>
+                    <h3>"OS Settings"</h3>
+                    <button class="icon-btn" title="Refresh" aria-label="Refresh" on:click=move |_| load_all()>
+                        <Ico icon=Icon::Refresh size=15 />
+                    </button>
                 </div>
 
                 {move || match settings.get() {
@@ -280,10 +280,7 @@ pub fn SystemTab(device_id: DeviceId) -> impl IntoView {
 
             <div class="card stack">
                 <div class="row between">
-                    <div>
-                        <h3>"Boot config (config.txt)"</h3>
-                        <div class="sub">"Every save automatically creates a timestamped backup under /var/lib/pinas/backups/."</div>
-                    </div>
+                    <h3>"Boot config (config.txt)"</h3>
                     <button class="btn" disabled=move || busy.get() on:click=move |_| save_boot()>"Save config.txt"</button>
                 </div>
 

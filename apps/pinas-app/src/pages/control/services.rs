@@ -1,3 +1,4 @@
+use crate::icons::{Ico, Icon};
 use crate::ipc;
 use crate::pages::error_banner;
 use leptos::prelude::*;
@@ -77,7 +78,9 @@ pub fn ServicesTab(device_id: DeviceId, on_open_logs: Callback<String>) -> impl 
                         <option value="inactive">"Inactive"</option>
                     </select>
                 </div>
-                <button class="btn ghost" on:click=move |_| load()>"↻ Refresh"</button>
+                <button class="icon-btn" title="Refresh" aria-label="Refresh" on:click=move |_| load()>
+                    <Ico icon=Icon::Refresh size=15 />
+                </button>
             </div>
 
             {move || status_msg.get().map(|m| view! { <div class="banner"><b>{m}</b></div> })}

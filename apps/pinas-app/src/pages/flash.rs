@@ -1,5 +1,6 @@
 use super::{Loaded, error_banner, fetch, page_head};
 use crate::app::Route;
+use crate::icons::{Ico, Icon};
 use crate::ipc::{self, NoArgs};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -107,63 +108,62 @@ pub fn Flash(route: RwSignal<Route>) -> impl IntoView {
 
     view! {
         <div class="page-head">
-            {page_head(
-                "Flash & Provision SD Card",
-                "Download official Raspberry Pi OS, write to a removable SD card safely, and bake in cloud-init Wi-Fi + USB cable access."
-            )}
+            {page_head("Flash")}
             <button class="btn ghost" on:click=move |_| route.set(Route::AddDevice)>
-                "Pi booted? Find & Onboard →"
+                <span>"Onboard"</span>
+                <Ico icon=Icon::ArrowRight size=14 />
             </button>
         </div>
 
         {move || match support.get() {
             Some(Ok(info)) if !info.supported => view! {
-                <div class="card stack">
-                    <h3>"Desktop Feature"</h3>
-                    <p>{info.reason.unwrap_or_else(|| "SD-card flashing is desktop-only.".into())}</p>
-                    <div class="row">
-                        <button class="btn" on:click=move |_| route.set(Route::AddDevice)>
-                            "Add an already-flashed Pi →"
-                        </button>
+                <div class="card empty-state">
+                    <div class="empty-ico">
+                        <Ico icon=Icon::Flash size=24 />
                     </div>
+                    <h3>"Desktop only"</h3>
+                    <span class="muted">"Flashing requires Windows, macOS, or Linux."</span>
+                    <button class="btn" on:click=move |_| route.set(Route::AddDevice)>
+                        <Ico icon=Icon::Plus size=15 />
+                        <span>"Add Pi"</span>
+                    </button>
                 </div>
             }.into_any(),
             _ => view! {
                 <div class="stack">
                     {move || err.get().map(error_banner)}
                     {move || outcome.get().map(|o| view! {
-                        <div class="banner">
+                        <div class="banner row between">
                             <b>{o.summary}</b>
-                            <div class="row" style="margin-top:8px">
-                                <button class="btn" on:click=move |_| route.set(Route::AddDevice)>
-                                    "Find & Onboard Pi →"
-                                </button>
-                            </div>
+                            <button class="btn" on:click=move |_| route.set(Route::AddDevice)>
+                                <span>"Onboard"</span>
+                                <Ico icon=Icon::ArrowRight size=14 />
+                            </button>
                         </div>
                     })}
 
                     <div class="card stack">
                         <div class="row between">
-                            <h3>"1. Choose Operating System"</h3>
+                            <h3>"1. OS Image"</h3>
                             <select on:change=move |ev| {
                                 let v = event_target_value(&ev);
                                 board.set(v.clone());
                                 load_catalog(v);
                             }>
-                                <option value="pi-zero-2-w" selected=true>"Raspberry Pi Zero 2 W"</option>
-                                <option value="pi-5">"Raspberry Pi 5"</option>
-                                <option value="pi-4-b">"Raspberry Pi 4 B"</option>
-                                <option value="pi-3-b">"Raspberry Pi 3 B / B+"</option>
-                                <option value="pi-zero">"Raspberry Pi Zero / Zero W"</option>
+                                <option value="pi-zero-2-w" selected=true>"Pi Zero 2 W"</option>
+                                <option value="pi-5">"Pi 5"</option>
+                                <option value="pi-4-b">"Pi 4 B"</option>
+                                <option value="pi-3-b">"Pi 3 B / B+"</option>
+                                <option value="pi-zero">"Pi Zero / Zero W"</option>
                             </select>
                         </div>
                         {move || match catalog.get() {
-                            None => view! { <p class="muted">"Loading official Raspberry Pi OS catalog…"</p> }.into_any(),
+                            None => view! { <p class="muted">"Loading catalog…"</p> }.into_any(),
                             Some(Err(e)) => error_banner(e).into_any(),
                             Some(Ok((list, is_live))) => view! {
                                 <div class="stack">
                                     <div class="sub">
-                                        {if is_live { "Live official catalog (downloads.raspberrypi.com)" } else { "Offline fallback catalog" }}
+                                        {if is_live { "Official catalog" } else { "Offline fallback" }}
                                     </div>
                                     <div class="grid">
                                         {list.into_iter().take(6).map(|img| {
@@ -183,7 +183,7 @@ pub fn Flash(route: RwSignal<Route>) -> impl IntoView {
                                                         <b>{img.name}</b>
                                                         {img.recommended.then(|| view! { <span class="pill ok plain">"Recommended"</span> })}
                                                     </div>
-                                                    <span class="muted">{img.description}</span>
+                                                    <span class="muted" style="font-size:12.5px">{img.description}</span>
                                                 </button>
                                             }
                                         }).collect_view()}
@@ -195,7 +195,7 @@ pub fn Flash(route: RwSignal<Route>) -> impl IntoView {
 
                     <div class="card stack">
                         <div class="row between">
-                            <h3>"2. First-Boot Setup (cloud-init)"</h3>
+                            <h3>"2. First-Boot"</h3>
                             <button class="btn ghost key-btn" on:click=move |_| {
                                 let opts = build_opts();
                                 err.set(None);
@@ -212,14 +212,14 @@ pub fn Flash(route: RwSignal<Route>) -> impl IntoView {
                             <label>"Hostname"<input prop:value=move || hostname.get() on:input=move |ev| hostname.set(event_target_value(&ev)) /></label>
                             <label>"Username"<input prop:value=move || username.get() on:input=move |ev| username.set(event_target_value(&ev)) /></label>
                             <label>"Password"<input type="password" prop:value=move || password.get() on:input=move |ev| password.set(event_target_value(&ev)) /></label>
-                            <label>"Wi-Fi SSID (optional)"<input prop:value=move || wifi_ssid.get() on:input=move |ev| wifi_ssid.set(event_target_value(&ev)) /></label>
+                            <label>"Wi-Fi SSID"<input prop:value=move || wifi_ssid.get() on:input=move |ev| wifi_ssid.set(event_target_value(&ev)) /></label>
                             <label>"Wi-Fi Password"<input type="password" prop:value=move || wifi_pass.get() on:input=move |ev| wifi_pass.set(event_target_value(&ev)) /></label>
-                            <label>"Wi-Fi Country (ISO)"<input maxlength="2" prop:value=move || wifi_country.get() on:input=move |ev| wifi_country.set(event_target_value(&ev)) /></label>
+                            <label>"Country"<input maxlength="2" prop:value=move || wifi_country.get() on:input=move |ev| wifi_country.set(event_target_value(&ev)) /></label>
                             <label>"Timezone"<input prop:value=move || timezone.get() on:input=move |ev| timezone.set(event_target_value(&ev)) /></label>
                         </div>
                         <label class="row">
                             <input type="checkbox" prop:checked=move || usb_gadget.get() on:change=move |ev| usb_gadget.set(event_target_checked(&ev)) />
-                            <span>"Enable USB cable networking (`dtoverlay=dwc2,dr_mode=peripheral`) on first boot"</span>
+                            <span>"Enable USB gadget ("<code>"dwc2"</code>")"</span>
                         </label>
 
                         {move || preview.get().map(|b| view! {
@@ -233,10 +233,10 @@ pub fn Flash(route: RwSignal<Route>) -> impl IntoView {
                             </div>
                         })}
 
-                        <div class="row" style="border-top:1px solid var(--border);padding-top:12px">
+                        <div class="row" style="border-top:1px solid var(--border);padding-top:10px">
                             <input
-                                style="flex:1;min-width:220px"
-                                placeholder="Mounted boot partition path (e.g. E:\\ or /media/bootfs)"
+                                style="flex:1;min-width:200px"
+                                placeholder="bootfs path (e.g. E:\\ or /media/bootfs)"
                                 prop:value=move || boot_dir.get()
                                 on:input=move |ev| boot_dir.set(event_target_value(&ev))
                             />
@@ -252,23 +252,22 @@ pub fn Flash(route: RwSignal<Route>) -> impl IntoView {
                                     }
                                     busy.set(false);
                                 });
-                            }>"Write pre-config to bootfs"</button>
+                            }>"Write pre-config"</button>
                         </div>
                     </div>
 
                     <div class="card stack">
                         <div class="row between">
-                            <div>
-                                <h3>"3. Select Removable SD Card (optional raw flash)"</h3>
-                                <div class="sub">"Internal system and boot drives are automatically excluded and blocked."</div>
-                            </div>
-                            <button class="btn ghost" on:click=move |_| load_disks()>"↻ Refresh drives"</button>
+                            <h3>"3. Target Drive"</h3>
+                            <button class="icon-btn" title="Refresh drives" aria-label="Refresh drives" on:click=move |_| load_disks()>
+                                <Ico icon=Icon::Refresh size=15 />
+                            </button>
                         </div>
                         {move || match disks.get() {
-                            None => view! { <p class="muted">"Scanning removable drives…"</p> }.into_any(),
+                            None => view! { <p class="muted">"Scanning…"</p> }.into_any(),
                             Some(Err(e)) => error_banner(e).into_any(),
                             Some(Ok(list)) if list.is_empty() => view! {
-                                <p class="muted">"No removable SD/USB drives detected. Insert an SD card reader and refresh, or apply pre-config to a mounted boot partition above."</p>
+                                <p class="muted">"No removable drives detected."</p>
                             }.into_any(),
                             Some(Ok(list)) => view! {
                                 <div class="grid">
@@ -283,7 +282,7 @@ pub fn Flash(route: RwSignal<Route>) -> impl IntoView {
                                                 on:click=move |_| { confirm_id.set(String::new()); selected_disk.set(Some(d_set.clone())); }
                                             >
                                                 <b>{format!("{} ({:.1} GiB)", d.name, gb)}</b>
-                                                <span class="chip"><b>{d.bus}</b>{format!("{} · id={}", d.path, d.id)}</span>
+                                                <span class="chip"><b>{d.bus}</b>{format!("{} · {}", d.path, d.id)}</span>
                                             </button>
                                         }
                                     }).collect_view()}
@@ -297,10 +296,10 @@ pub fn Flash(route: RwSignal<Route>) -> impl IntoView {
                             let path = d.path.clone();
                             view! {
                                 <div class="banner error stack">
-                                    <b>{format!("Confirm raw flash to {} ({})", d.name, d.path)}</b>
+                                    <b>{format!("Erase & flash {} ({})", d.name, d.path)}</b>
                                     <div class="row">
                                         <input
-                                            placeholder=format!("Type `{expected}` to unlock")
+                                            placeholder=format!("Type {expected}")
                                             prop:value=move || confirm_id.get()
                                             on:input=move |ev| confirm_id.set(event_target_value(&ev))
                                         />
@@ -325,7 +324,7 @@ pub fn Flash(route: RwSignal<Route>) -> impl IntoView {
                                                     busy.set(false);
                                                 });
                                             }
-                                        >{move || if busy.get() { "Flashing…" } else { "Flash SD Card" }}</button>
+                                        >{move || if busy.get() { "Flashing…" } else { "Flash SD" }}</button>
                                     </div>
                                 </div>
                             }

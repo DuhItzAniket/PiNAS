@@ -4,6 +4,7 @@ use super::control::{
 };
 use super::{error_banner, render, status_pill};
 use crate::app::Route;
+use crate::icons::{Ico, Icon};
 use crate::ipc;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -107,7 +108,8 @@ pub fn DeviceDetail(device_id: DeviceId, route: RwSignal<Route>) -> impl IntoVie
         <div class="page-head">
             <div>
                 <button class="btn ghost" style="margin-bottom:8px" on:click=move |_| route.set(Route::Devices)>
-                    "← Devices"
+                    <Ico icon=Icon::ArrowLeft size=14 />
+                    <span>"Devices"</span>
                 </button>
                 {move || match device.get() {
                     Some(Ok(d)) => {
@@ -124,7 +126,9 @@ pub fn DeviceDetail(device_id: DeviceId, route: RwSignal<Route>) -> impl IntoVie
                 }}
             </div>
             <div class="row">
-                <button class="btn ghost" on:click=move |_| load_inventory()>"↻ Refresh"</button>
+                <button class="icon-btn" title="Refresh" aria-label="Refresh" on:click=move |_| load_inventory()>
+                    <Ico icon=Icon::Refresh size=15 />
+                </button>
                 {move || {
                     let is_conn = matches!(device.get(), Some(Ok(ref d)) if matches!(d.state, ConnectionState::Connected { .. }));
                     if is_conn {
@@ -244,8 +248,10 @@ pub fn DeviceDetail(device_id: DeviceId, route: RwSignal<Route>) -> impl IntoVie
             Tab::Activity => view! {
                 <div class="card stack">
                     <div class="row between">
-                        <h3>"Activity log (secrets redacted)"</h3>
-                        <button class="btn ghost" on:click=move |_| load_audits()>"↻ Refresh"</button>
+                        <h3>"Activity"</h3>
+                        <button class="icon-btn" title="Refresh" aria-label="Refresh" on:click=move |_| load_audits()>
+                            <Ico icon=Icon::Refresh size=15 />
+                        </button>
                     </div>
                     {render(audits, |entries| {
                         if entries.is_empty() {
@@ -299,7 +305,10 @@ fn TerminalPane(device_id: DeviceId) -> impl IntoView {
                     spawn_local(async move {
                         let _ = ipc::term_mount("pinas-xterm", &id_str).await;
                     });
-                }>"↻ Reconnect shell"</button>
+                }>
+                    <Ico icon=Icon::Refresh size=13 />
+                    <span>"Reconnect"</span>
+                </button>
             </div>
             <div id="pinas-xterm" class="term-box"></div>
         </div>

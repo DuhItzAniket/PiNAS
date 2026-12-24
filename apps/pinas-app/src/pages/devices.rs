@@ -1,5 +1,6 @@
 use super::{Loaded, endpoint_kind_label, error_banner, page_head, render, status_pill};
 use crate::app::Route;
+use crate::icons::{Ico, Icon};
 use crate::ipc::{self, NoArgs};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -28,10 +29,15 @@ pub fn Devices(route: RwSignal<Route>) -> impl IntoView {
 
     view! {
         <div class="page-head">
-            {page_head("Devices", "Your Raspberry Pi boards and every way to reach them.")}
+            {page_head("Devices")}
             <div class="row">
-                <button class="btn ghost" on:click=move |_| reload()>"↻ Refresh"</button>
-                <button class="btn" on:click=move |_| route.set(Route::AddDevice)>"＋ Add device"</button>
+                <button class="icon-btn" title="Refresh" aria-label="Refresh" on:click=move |_| reload()>
+                    <Ico icon=Icon::Refresh size=15 />
+                </button>
+                <button class="btn" on:click=move |_| route.set(Route::AddDevice)>
+                    <Ico icon=Icon::Plus size=15 />
+                    <span>"Add Pi"</span>
+                </button>
             </div>
         </div>
         {move || action_err.get().map(error_banner)}
@@ -39,12 +45,14 @@ pub fn Devices(route: RwSignal<Route>) -> impl IntoView {
             if list.is_empty() {
                 view! {
                     <div class="card empty-state">
-                        <div style="font-size:38px">"🥧"</div>
-                        <h3>"No Raspberry Pis added yet"</h3>
-                        <p class="muted">
-                            "Plug your Pi in over USB or connect it to your Wi-Fi. PiNAS will find it, swap your password for a secure SSH key, and give you a clean control window."
-                        </p>
-                        <button class="btn" on:click=move |_| route.set(Route::AddDevice)>"＋ Add your first Pi"</button>
+                        <div class="empty-ico">
+                            <Ico icon=Icon::Devices size=26 />
+                        </div>
+                        <h3>"No devices"</h3>
+                        <button class="btn" on:click=move |_| route.set(Route::AddDevice)>
+                            <Ico icon=Icon::Plus size=15 />
+                            <span>"Add Pi"</span>
+                        </button>
                     </div>
                 }.into_any()
             } else {
@@ -57,25 +65,20 @@ pub fn Devices(route: RwSignal<Route>) -> impl IntoView {
                             view! {
                                 <div class="card stack">
                                     <div class="row between">
-                                        <div>
+                                        <div class="row">
                                             <h3>{d.name}</h3>
-                                            <div class="sub">{d.board_name.unwrap_or_else(|| "Raspberry Pi".into())}</div>
+                                            {d.board_name.map(|b| view! { <span class="sub">{b}</span> })}
                                         </div>
                                         <span class=format!("pill {cls}")>{label}</span>
                                     </div>
-                                    <dl class="kv">
-                                        <dt>"User / Host"</dt>
-                                        <dd>{format!("{}@{}", d.username, d.hostname)}</dd>
-                                        <dt>"OS"</dt>
-                                        <dd>{d.os.unwrap_or_else(|| "-".into())}</dd>
-                                    </dl>
                                     <div class="row">
+                                        <span class="chip">{format!("{}@{}", d.username, d.hostname)}</span>
                                         {d.endpoints
                                             .into_iter()
                                             .map(|e| view! { <span class="chip"><b>{endpoint_kind_label(e.kind)}</b>{e.host}</span> })
                                             .collect_view()}
                                     </div>
-                                    <div class="row between" style="margin-top:4px">
+                                    <div class="row between">
                                         <div class="row">
                                             <button class="btn" on:click=move |_| route.set(Route::Device(id))>"Open"</button>
                                             {if connected {
@@ -117,8 +120,9 @@ pub fn Devices(route: RwSignal<Route>) -> impl IntoView {
                                             }}
                                         </div>
                                         <button
-                                            class="btn ghost danger"
-                                            title="Remove device from PiNAS"
+                                            class="icon-btn"
+                                            title="Remove device"
+                                            aria-label="Remove device"
                                             disabled=move || busy.get() == Some(id)
                                             on:click=move |_| {
                                                 action_err.set(None);
@@ -131,7 +135,9 @@ pub fn Devices(route: RwSignal<Route>) -> impl IntoView {
                                                     devices.set(Some(ipc::invoke("list_devices", &NoArgs {}).await));
                                                 });
                                             }
-                                        >"Remove"</button>
+                                        >
+                                            <Ico icon=Icon::Trash size=14 />
+                                        </button>
                                     </div>
                                 </div>
                             }

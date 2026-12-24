@@ -1,3 +1,4 @@
+use crate::icons::{Ico, Icon};
 use crate::ipc;
 use crate::pages::error_banner;
 use leptos::prelude::*;
@@ -71,7 +72,9 @@ pub fn LogsTab(device_id: DeviceId, unit_filter: RwSignal<String>) -> impl IntoV
                         on:input=move |ev| lines.set(event_target_value(&ev))
                     />
                 </div>
-                <button class="btn ghost" on:click=move |_| load()>"↻ Refresh"</button>
+                <button class="icon-btn" title="Refresh" aria-label="Refresh" on:click=move |_| load()>
+                    <Ico icon=Icon::Refresh size=15 />
+                </button>
             </div>
 
             {move || match output.get() {

@@ -7,65 +7,45 @@ use pinas_protocol::{AgentPreset, AgentTransportKind};
 pub fn Agents() -> impl IntoView {
     let presets: Loaded<Vec<AgentPreset>> = fetch("list_agent_presets", NoArgs {});
     view! {
-        <div class="page-head">
-            {page_head(
-                "AI Agents",
-                "Bring your own AI agent. ZeroClaw is one built-in preset alongside ACP agents, Ollama, OpenAI-compatible APIs, and custom CLI tools."
-            )}
-        </div>
-        <div class="banner">
-            <b>"Pluggable architecture (ADR-0004): "</b>
-            "PiNAS does not lock you to a single agent. Open any device and switch to its "
-            <b>"Agent"</b>
-            " tab to configure a profile, test connectivity, or start chatting."
-        </div>
+        <div class="page-head">{page_head("Agents")}</div>
         {render(presets, |list| {
             view! {
-                <div class="grid">
-                    {list.into_iter().map(agent_card).collect_view()}
+                <div class="list-panel">
+                    {list.into_iter().map(agent_row).collect_view()}
                 </div>
             }
         })}
     }
 }
 
-fn agent_card(p: AgentPreset) -> impl IntoView {
+fn agent_row(p: AgentPreset) -> impl IntoView {
     let (badge_cls, badge_label) = match p.transport {
-        AgentTransportKind::AcpStdio => ("ok", "ACP over SSH"),
-        AgentTransportKind::OpenAiHttp => ("info", "OpenAI-compatible HTTP"),
-        AgentTransportKind::InteractiveCli => ("warn", "Interactive CLI"),
+        AgentTransportKind::AcpStdio => ("ok", "ACP"),
+        AgentTransportKind::OpenAiHttp => ("info", "HTTP"),
+        AgentTransportKind::InteractiveCli => ("warn", "CLI"),
     };
     let ram_label = if p.min_ram_mb == 0 {
-        "Any Pi / Remote".to_owned()
+        "Any".to_owned()
     } else if p.min_ram_mb >= 1024 {
-        format!("{} GB+", p.min_ram_mb / 1024)
+        format!("{}G+", p.min_ram_mb / 1024)
     } else {
-        format!("{} MB+", p.min_ram_mb)
+        format!("{}M+", p.min_ram_mb)
     };
+    let target = p.default_command.or(p.default_endpoint);
     view! {
-        <div class="card stack">
+        <div class="list-row">
             <div class="row between">
-                <div>
-                    <h3>{p.name}</h3>
-                    <div class="sub">{p.id}</div>
+                <div class="row">
+                    <span class="list-row-title">{p.name}</span>
+                    <span class=format!("pill {badge_cls} plain")>{badge_label}</span>
+                    <span class="chip"><b>"RAM"</b>{ram_label}</span>
                 </div>
-                <span class=format!("pill {badge_cls} plain")>{badge_label}</span>
+                {p.install_recipe.map(|r| view! { <span class="chip">{r}</span> })}
             </div>
-            <div>{p.summary}</div>
-            <div class="row">
-                <span class="chip"><b>"RAM"</b>{ram_label}</span>
-                {p.install_recipe.map(|r| view! { <span class="chip"><b>"Recipe"</b>{r}</span> })}
-            </div>
-            <div class="sub">{p.recommended_for}</div>
-            {p.default_command.map(|cmd| view! {
-                <div class="chip" style="overflow-x:auto"><b>"Default cmd"</b><code>{cmd}</code></div>
+            <div class="list-row-desc">{p.summary}</div>
+            {target.map(|t| view! {
+                <div class="row"><code class="chip">{t}</code></div>
             })}
-            {p.default_endpoint.map(|ep| view! {
-                <div class="chip" style="overflow-x:auto"><b>"Endpoint"</b><code>{ep}</code></div>
-            })}
-            <div class="row">
-                <span class="chip">"Configure inside Device → Agent"</span>
-            </div>
         </div>
     }
 }

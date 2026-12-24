@@ -1,4 +1,5 @@
 use super::format_bytes;
+use crate::icons::{Ico, Icon};
 use crate::ipc;
 use crate::pages::error_banner;
 use leptos::prelude::*;
@@ -100,11 +101,10 @@ pub fn StorageTab(device_id: DeviceId) -> impl IntoView {
     view! {
         <div class="stack">
             <div class="row between">
-                <div>
-                    <h3 style="margin:0">"NAS & Storage"</h3>
-                    <div class="sub">"External drives, persistent nofail mounts, SMART health, Samba/Time Machine shares, and NFS exports."</div>
-                </div>
-                <button class="btn ghost" on:click=move |_| load()>"↻ Refresh"</button>
+                <h3 style="margin:0">"Storage"</h3>
+                <button class="icon-btn" title="Refresh" aria-label="Refresh" on:click=move |_| load()>
+                    <Ico icon=Icon::Refresh size=15 />
+                </button>
             </div>
 
             {move || status_msg.get().map(|m| view! { <div class="banner"><b>{m}</b></div> })}
@@ -421,14 +421,17 @@ pub fn StorageTab(device_id: DeviceId) -> impl IntoView {
                                             }
                                             busy.set(false);
                                         });
-                                    }>"＋ Create / Update Share"</button>
+                                    }>
+                                        <Ico icon=Icon::Plus size=14 />
+                                        <span>"Save share"</span>
+                                    </button>
                                 </div>
                             </div>
 
                             <div class="card stack">
                                 <h3>"NFS Exports"</h3>
                                 {if ov.nfs_exports.is_empty() {
-                                    view! { <div class="sub">"No PiNAS-managed NFS exports yet. Run the `nfs-export` recipe in the Recipes tab."</div> }.into_any()
+                                    view! { <div class="sub">"No managed NFS exports."</div> }.into_any()
                                 } else {
                                     view! { <pre class="log-box">{ov.nfs_exports.join("\n")}</pre> }.into_any()
                                 }}

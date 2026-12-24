@@ -1,3 +1,4 @@
+use crate::icons::{Ico, Icon};
 use crate::ipc::{self, NoArgs};
 use crate::pages::{Loaded, error_banner, fetch};
 use leptos::prelude::*;
@@ -128,12 +129,13 @@ pub fn AgentTab(device_id: DeviceId, on_open_terminal: Callback<()>) -> impl Int
         <div class="stack">
             <div class="card stack">
                 <div class="row between">
-                    <div>
-                        <h3 style="margin:0">"AI Agent Selector"</h3>
-                        <div class="sub">"Choose ZeroClaw, any ACP agent, Ollama, an OpenAI-compatible API, or a custom CLI."</div>
-                    </div>
+                    <h3 style="margin:0">"Agent"</h3>
                     <button class="btn ghost" on:click=move |_| show_form.update(|v| *v = !*v)>
-                        {move || if show_form.get() { "Close editor" } else { "＋ Add profile" }}
+                        {move || if show_form.get() {
+                            view! { <span>"Close"</span> }.into_any()
+                        } else {
+                            view! { <Ico icon=Icon::Plus size=14 /><span>"Profile"</span> }.into_any()
+                        }}
                     </button>
                 </div>
 
@@ -290,7 +292,7 @@ pub fn AgentTab(device_id: DeviceId, on_open_terminal: Callback<()>) -> impl Int
                     {move || {
                         let list = messages.get();
                         if list.is_empty() {
-                            view! { <p class="muted" style="margin:auto">"Pick an agent above and send a message. ACP agents communicate over SSH stdio with zero open ports."</p> }.into_any()
+                            view! { <p class="muted" style="margin:auto">"Send a message to start."</p> }.into_any()
                         } else {
                             view! {
                                 <div class="stack">

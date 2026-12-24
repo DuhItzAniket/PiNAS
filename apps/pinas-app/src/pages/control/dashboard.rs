@@ -1,4 +1,5 @@
 use super::{format_bytes, format_uptime, sleep_ms, sparkline_svg};
+use crate::icons::{Ico, Icon};
 use crate::ipc;
 use crate::pages::{endpoint_kind_label, error_banner, render};
 use leptos::prelude::*;
@@ -164,7 +165,10 @@ pub fn DashboardTab(
                         />
                         <span>"Auto-refresh every 3s"</span>
                     </label>
-                    <button class="btn ghost key-btn" on:click=move |_| sample_once()>"↻ Sample now"</button>
+                    <button class="btn ghost key-btn" on:click=move |_| sample_once()>
+                        <Ico icon=Icon::Refresh size=13 />
+                        <span>"Sample"</span>
+                    </button>
                 </div>
                 <div class="row">
                     <button class="btn ghost" on:click=move |_| confirm_power.set(Some(PowerAction::Reboot))>
@@ -375,7 +379,10 @@ pub fn DashboardTab(
                                         Err(e) => action_err.set(Some(e)),
                                     }
                                 });
-                            }>"＋ Add endpoint"</button>
+                            }>
+                                <Ico icon=Icon::Plus size=14 />
+                                <span>"Add endpoint"</span>
+                            </button>
                         </div>
                     </div>
                 </div>

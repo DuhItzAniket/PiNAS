@@ -80,10 +80,7 @@ pub fn PackagesTab(device_id: DeviceId) -> impl IntoView {
         <div class="stack">
             <div class="card stack">
                 <div class="row between">
-                    <div>
-                        <h3>"System updates (apt)"</h3>
-                        <div class="sub">"Refresh package lists and install Debian/Raspberry Pi OS security updates."</div>
-                    </div>
+                    <h3>"System updates (apt)"</h3>
                     <div class="row">
                         <button
                             class="btn ghost"

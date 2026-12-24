@@ -1,4 +1,5 @@
 use super::format_bytes;
+use crate::icons::{Ico, Icon};
 use crate::ipc;
 use crate::pages::error_banner;
 use leptos::prelude::*;
@@ -138,7 +139,9 @@ pub fn FilesTab(device_id: DeviceId, default_home: String) -> impl IntoView {
                         }
                     />
                     <button class="btn ghost" on:click=move |_| load_dir(path_input.get())>"Go"</button>
-                    <button class="btn ghost" on:click=move |_| load_dir(current_dir.get())>"↻ Refresh"</button>
+                    <button class="icon-btn" title="Refresh" aria-label="Refresh" on:click=move |_| load_dir(current_dir.get())>
+                        <Ico icon=Icon::Refresh size=15 />
+                    </button>
                 </div>
 
                 <div class="row">
@@ -159,7 +162,10 @@ pub fn FilesTab(device_id: DeviceId, default_home: String) -> impl IntoView {
                                 Err(e) => action_err.set(Some(e)),
                             }
                         });
-                    }>"＋ New folder"</button>
+                    }>
+                        <Ico icon=Icon::Plus size=13 />
+                        <span>"Folder"</span>
+                    </button>
 
                     <input
                         placeholder="Local file path to upload…"
@@ -269,11 +275,17 @@ pub fn FilesTab(device_id: DeviceId, default_home: String) -> impl IntoView {
                                                     {if is_dir {
                                                         view! {
                                                             <button class="btn ghost key-btn" on:click=move |_| load_dir(open_p.clone())>
-                                                                {format!("📁 {}", e.name)}
+                                                                <Ico icon=Icon::Folder size=13 />
+                                                                <span>{e.name}</span>
                                                             </button>
                                                         }.into_any()
                                                     } else {
-                                                        view! { <span>{format!("📄 {}", e.name)}</span> }.into_any()
+                                                        view! {
+                                                            <span class="row" style="gap:6px">
+                                                                <Ico icon=Icon::File size=13 />
+                                                                <span>{e.name}</span>
+                                                            </span>
+                                                        }.into_any()
                                                     }}
                                                 </td>
                                                 <td class="muted">{if is_dir { "-".into() } else { format_bytes(e.size) }}</td>

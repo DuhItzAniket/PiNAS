@@ -1,3 +1,4 @@
+use crate::icons::{Ico, Icon};
 use crate::ipc;
 use crate::pages::error_banner;
 use leptos::prelude::*;
@@ -65,11 +66,10 @@ pub fn NetworkTab(device_id: DeviceId) -> impl IntoView {
     view! {
         <div class="stack">
             <div class="row between">
-                <div>
-                    <h3 style="margin:0">"Network Center"</h3>
-                    <div class="sub">"USB cable gadget, Wi-Fi client networks, and concurrent hotspot with QR pairing."</div>
-                </div>
-                <button class="btn ghost" on:click=move |_| load()>"↻ Refresh"</button>
+                <h3 style="margin:0">"Network"</h3>
+                <button class="icon-btn" title="Refresh" aria-label="Refresh" on:click=move |_| load()>
+                    <Ico icon=Icon::Refresh size=15 />
+                </button>
             </div>
 
             {move || status_msg.get().map(|m| view! { <div class="banner"><b>{m}</b></div> })}
@@ -89,7 +89,6 @@ pub fn NetworkTab(device_id: DeviceId) -> impl IntoView {
                                     </span>
                                 </div>
                                 <div class="chip"><b>"IP"</b>{net.usb_gadget_ip.unwrap_or_else(|| "Not connected".into())}</div>
-                                <div class="sub">"Plug a data cable into the Pi's USB port (not PWR) to connect directly with no Wi-Fi required."</div>
                             </div>
 
                             {match net.hotspot {
@@ -126,7 +125,7 @@ pub fn NetworkTab(device_id: DeviceId) -> impl IntoView {
                                             <h3>"Wi-Fi Hotspot"</h3>
                                             <span class="pill">"Off"</span>
                                         </div>
-                                        <div class="sub">"Enable the Wi-Fi Hotspot recipe in the Recipes tab to broadcast a direct AP."</div>
+                                        <div class="sub">"Apply Wi-Fi Hotspot in Recipes."</div>
                                     </div>
                                 }.into_any(),
                             }}
@@ -186,10 +185,7 @@ pub fn NetworkTab(device_id: DeviceId) -> impl IntoView {
 
             <div class="card stack">
                 <div class="row between">
-                    <div>
-                        <h3>"Connect to Wi-Fi"</h3>
-                        <div class="sub">"Uses the connection-safe wifi-client recipe with a 3-minute auto-rollback watchdog."</div>
-                    </div>
+                    <h3>"Connect to Wi-Fi"</h3>
                     <button class="btn ghost" disabled=move || scanning.get() on:click=move |_| run_scan()>
                         {move || if scanning.get() { "Scanning…" } else { "Scan networks" }}
                     </button>

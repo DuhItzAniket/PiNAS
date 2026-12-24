@@ -1,6 +1,8 @@
 //! PiNAS UI: Leptos (client-side rendered) running inside the Tauri WebView.
 
 mod app;
+mod help;
+mod icons;
 mod ipc;
 mod pages;
 mod theme;
