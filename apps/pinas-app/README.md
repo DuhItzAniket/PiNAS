@@ -55,7 +55,7 @@ $env:NDK_HOME = "$env:ANDROID_HOME\ndk\28.2.13676358"
 cargo tauri android build --debug --apk --target aarch64
 ```
 
-## Status (Phases 2–5: Control, Network/Recipes, Pluggable AI Agents & NAS Storage)
+## Status (Phases 2–6: Control, Network/Recipes, Pluggable Agents, NAS & Flash SD)
 
 - App shell with sidebar (desktop) / bottom navigation (mobile), light & dark themes
 - **Devices**: real SQLite (schema v2) + OS keychain persistence, Connect / Disconnect / Remove actions, onboarding empty state

@@ -151,8 +151,8 @@ flowchart LR
 | **3** | **[Network](https://github.com/DuhItzAniket/PiNAS/issues/4)** | ✅ | Recipe engine (snapshots + 3-min watchdog rollback), `wifi-client` recipe, Network Center (USB/Wi-Fi/Hotspot QR), endpoint auto-registration |
 | **4** | **[Pluggable Agents](https://github.com/DuhItzAniket/PiNAS/issues/5)** | ✅ | SQLite schema v2 profiles, ACP over SSH stdio (`zeroclaw-acp` v0.9.1 verified), pure-Rust OpenAI-compatible HTTP/TLS client (direct or SSH tunnel), unified Chat UI |
 | **5** | **[NAS](https://github.com/DuhItzAniket/PiNAS/issues/6)** | ✅ | Disk discovery (`lsblk`), guarded format wizard, `nofail` UUID mounts, Samba/Time Machine & NFS recipes, SMART health, Storage UI |
-| **6** | **[Flash](https://github.com/DuhItzAniket/PiNAS/issues/7)** | 🔜 | Desktop OS downloader, elevated raw SD writer, cloud-init pre-configuration |
-| **7** | **[Mobile](https://github.com/DuhItzAniket/PiNAS/issues/8)** | 📋 | Android Keystore & MulticastLock, iOS Keychain & Bonjour, QR device pairing |
+| **6** | **[Flash](https://github.com/DuhItzAniket/PiNAS/issues/7)** | ✅ | Official OS catalog + offline fallback, removable-disk guard, pure-Rust `.xz` + SHA-256 writer, cloud-init pre-configuration, Flash SD UI |
+| **7** | **[Mobile](https://github.com/DuhItzAniket/PiNAS/issues/8)** | 🔜 | Android Keystore & MulticastLock, iOS Keychain & Bonjour, QR device pairing |
 | **8** | **[1.0](https://github.com/DuhItzAniket/PiNAS/issues/9)** | 📋 | Security audit, signed auto-updates, code signing, i18n, full hardware sign-off |
 
 👉 Full task checklists & risk register: **[docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)**

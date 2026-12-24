@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Changed
 - Switched project license from `MIT OR Apache-2.0` to **Apache-2.0** (`LICENSE`).
 ### Added
+- **Phase 6: Flash & Provisioning**
+  - `pinas-flash`: official Raspberry Pi OS catalog fetcher (`rustls` + `ring`) with offline fallback, cross-platform removable-disk enumeration + hard non-removable write guard, cloud-init NoCloud generator (`meta-data`, `user-data`, `network-config`, `config.txt` USB gadget), and pure-Rust `.xz` (`lzma-rs`) + SHA-256 (`ring`) raw writer
+  - `pinas-core::flash_ops`, CLI (`flash-catalog`, `flash-disks`, `flash-preconfig`), and GUI **Flash SD** page wired from Add-Device Wizard Step 2
+  - Fixed Android SQLite persistence in `apps/pinas-app/src-tauri/src/lib.rs` using `app.path().app_data_dir()`
 - **Phase 5: NAS & Storage**
   - Built-in recipes: `recipes/samba-share` (Samba + `wsdd2` discovery + macOS Time Machine `vfs_fruit`) and `recipes/nfs-export`
   - `pinas-core::storage`: `lsblk -J -b` parser (`mmcblk0` & OS mounts marked protected), strict block-path/mountpoint/UUID/share validators, guarded `format_disk` (live serial + size + typed confirmation), persistent `nofail` UUID mounts, SMART health (`smartctl -j`), and Samba share removal

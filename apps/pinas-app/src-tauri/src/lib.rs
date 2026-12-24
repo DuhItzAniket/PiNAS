@@ -7,15 +7,21 @@
 mod commands;
 
 use pinas_core::PiNasCore;
-use pinas_core::store::{MemoryVault, Store};
+use pinas_core::store::{MemoryVault, Store, default_vault};
 use std::sync::Arc;
+use tauri::Manager;
 
 /// Managed Tauri state shared across all commands.
 pub struct AppState {
     pub core: Arc<PiNasCore>,
 }
 
-fn init_core() -> Arc<PiNasCore> {
+fn init_core(app_data_dir: Option<std::path::PathBuf>) -> Arc<PiNasCore> {
+    if let Some(dir) = app_data_dir
+        && let Ok(store) = Store::open(&dir.join("pinas.db"))
+    {
+        return Arc::new(PiNasCore::with_store_and_vault(store, default_vault()));
+    }
     match PiNasCore::open_default() {
         Ok(core) => Arc::new(core),
         Err(_) => {
@@ -27,9 +33,12 @@ fn init_core() -> Arc<PiNasCore> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let state = AppState { core: init_core() };
     tauri::Builder::default()
-        .manage(state)
+        .setup(|app| {
+            let data_dir = app.path().app_data_dir().ok();
+            app.manage(AppState { core: init_core(data_dir) });
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
             commands::list_devices,
@@ -97,6 +106,12 @@ pub fn run() {
             commands::unmount_partition,
             commands::smart_health,
             commands::samba_remove_share,
+            commands::flash_support,
+            commands::flash_os_catalog,
+            commands::flash_removable_disks,
+            commands::flash_preview_cloud_init,
+            commands::flash_apply_preconfig,
+            commands::flash_write_disk,
         ])
         .run(tauri::generate_context!())
         .expect("error while running PiNAS");

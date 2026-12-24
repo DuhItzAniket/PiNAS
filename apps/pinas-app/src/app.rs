@@ -7,6 +7,7 @@ pub enum Route {
     Devices,
     AddDevice,
     Device(DeviceId),
+    Flash,
     Agents,
     Recipes,
     Boards,
@@ -42,6 +43,14 @@ pub fn App() -> impl IntoView {
                 >
                     <span class="icon">"📟"</span>
                     <span>"Devices"</span>
+                </button>
+                <button
+                    class:active=move || route.get() == Route::Flash
+                    on:click=move |_| route.set(Route::Flash)
+                    title="Flash SD"
+                >
+                    <span class="icon">"💾"</span>
+                    <span>"Flash"</span>
                 </button>
                 <button
                     class:active=move || route.get() == Route::Agents
@@ -94,6 +103,7 @@ pub fn App() -> impl IntoView {
                     Route::Devices => view! { <pages::Devices route=route /> }.into_any(),
                     Route::AddDevice => view! { <pages::AddWizard route=route /> }.into_any(),
                     Route::Device(id) => view! { <pages::DeviceDetail device_id=id route=route /> }.into_any(),
+                    Route::Flash => view! { <pages::Flash route=route /> }.into_any(),
                     Route::Agents => view! { <pages::Agents /> }.into_any(),
                     Route::Recipes => view! { <pages::Recipes initial_board=None /> }.into_any(),
                     Route::Boards => view! { <pages::Boards /> }.into_any(),

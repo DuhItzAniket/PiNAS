@@ -5,8 +5,8 @@ use clap::{Parser, Subcommand, ValueEnum};
 use pinas_core::discovery::DiscoverOptions;
 use pinas_core::protocol::{
     AddDeviceRequest, AgentChatMessage, AgentChatRequest, AgentTransportKind, Capability, ConnectionState,
-    Endpoint, EndpointKind, LogQuery, MountRequest, PowerAction, RecipeAction, RecipeRunRequest,
-    SaveAgentProfileRequest, ServiceAction, Support,
+    Endpoint, EndpointKind, LogQuery, MountRequest, PowerAction, PreconfigOptions, RecipeAction,
+    RecipeRunRequest, SaveAgentProfileRequest, ServiceAction, Support,
 };
 use pinas_core::recipes::Compatibility;
 use pinas_core::ssh::TerminalChunk;
@@ -408,6 +408,41 @@ enum Command {
         #[arg(long)]
         remove_fstab: bool,
     },
+    /// Fetch the official Raspberry Pi OS catalog (with offline fallback).
+    FlashCatalog {
+        /// Optional board id (e.g. pi-zero-2-w).
+        #[arg(long)]
+        board: Option<String>,
+    },
+    /// List removable SD/USB drives eligible for flashing (never shows system disks).
+    FlashDisks,
+    /// Write cloud-init pre-configuration files into a mounted FAT boot partition.
+    FlashPreconfig {
+        /// Mounted boot partition directory (e.g. E:\ or /media/bootfs).
+        #[arg(long)]
+        boot_dir: String,
+        /// Initial hostname.
+        #[arg(long)]
+        hostname: String,
+        /// Initial username.
+        #[arg(long)]
+        user: String,
+        /// Optional initial password.
+        #[arg(long)]
+        password: Option<String>,
+        /// Optional Wi-Fi SSID.
+        #[arg(long)]
+        wifi_ssid: Option<String>,
+        /// Optional Wi-Fi password.
+        #[arg(long)]
+        wifi_password: Option<String>,
+        /// Optional 2-letter ISO Wi-Fi country code (e.g. IN, US).
+        #[arg(long)]
+        wifi_country: Option<String>,
+        /// Enable USB cable gadget networking (`dtoverlay=dwc2,dr_mode=peripheral`).
+        #[arg(long)]
+        usb_gadget: bool,
+    },
     /// Remove a saved device and delete its stored secrets.
     Remove {
         /// Device name, hostname, or UUID.
@@ -415,16 +450,28 @@ enum Command {
     },
 }
 
-#[tokio::main]
-async fn main() -> ExitCode {
-    let cli = Cli::parse();
-    match run(cli).await {
-        Ok(code) => code,
-        Err(err) => {
-            eprintln!("Error: {err}");
-            ExitCode::FAILURE
-        }
-    }
+fn main() -> ExitCode {
+    std::thread::Builder::new()
+        .name("pinas-main".into())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let rt = tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .thread_stack_size(8 * 1024 * 1024)
+                .build()
+                .expect("tokio runtime");
+            let cli = Cli::parse();
+            match rt.block_on(Box::pin(run(cli))) {
+                Ok(code) => code,
+                Err(err) => {
+                    eprintln!("Error: {err}");
+                    ExitCode::FAILURE
+                }
+            }
+        })
+        .expect("spawn main thread")
+        .join()
+        .unwrap_or(ExitCode::FAILURE)
 }
 
 async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
@@ -1086,6 +1133,62 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
                 .await
                 .map_err(|e| anyhow::anyhow!("{e}"))?;
             println!("Unmounted {mountpoint}");
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::FlashCatalog { board } => {
+            let (entries, is_live) = PiNasCore::flash_os_catalog(board.as_deref()).await;
+            println!("Source: {}", if is_live { "live official catalog" } else { "offline fallback" });
+            for e in entries {
+                let rec = if e.recommended { " [recommended]" } else { "" };
+                println!("  {}{rec}", e.name);
+                println!("    {}", e.url);
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::FlashDisks => {
+            let disks = PiNasCore::flash_removable_disks().map_err(|e| anyhow::anyhow!("{e}"))?;
+            if disks.is_empty() {
+                println!("No removable SD/USB drives detected.");
+            } else {
+                for d in disks {
+                    let gb = d.size_bytes as f64 / (1024.0 * 1024.0 * 1024.0);
+                    println!("{:<8} {:<22} {:>6.1} GiB  [{}]  {}", d.id, d.path, gb, d.bus, d.name);
+                }
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::FlashPreconfig {
+            boot_dir,
+            hostname,
+            user,
+            password,
+            wifi_ssid,
+            wifi_password,
+            wifi_country,
+            usb_gadget,
+        } => {
+            let core = open_core(cli.db.as_deref(), cli.ephemeral)?;
+            let out = core
+                .flash_apply_preconfig(
+                    &boot_dir,
+                    &PreconfigOptions {
+                        hostname,
+                        username: user,
+                        password,
+                        ssh_public_key: None,
+                        wifi_ssid,
+                        wifi_password,
+                        wifi_country,
+                        timezone: "UTC".into(),
+                        locale: "en_US.UTF-8".into(),
+                        enable_usb_gadget: usb_gadget,
+                        enable_hotspot: false,
+                        hotspot_ssid: None,
+                        hotspot_password: None,
+                    },
+                )
+                .map_err(|e| anyhow::anyhow!("{e}"))?;
+            println!("{}", out.summary);
             Ok(ExitCode::SUCCESS)
         }
         Command::Remove { device } => {

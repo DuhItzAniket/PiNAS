@@ -152,15 +152,18 @@ pub fn AddWizard(route: RwSignal<Route>) -> impl IntoView {
                             on:click=move |_| flashed.set(Some(false))
                         >
                             <b>"No, blank SD card"</b>
-                            <span class="muted">"Built-in SD flashing arrives in Phase 6."</span>
+                            <span class="muted">"Open PiNAS's SD Flasher & cloud-init setup."</span>
                         </button>
                     </div>
                     {move || (flashed.get() == Some(false)).then(|| view! {
-                        <div class="banner">
-                            <b>"Built-in SD-card flashing arrives in Phase 6."</b>
-                            <div class="muted" style="margin-top:4px">
-                                "For now, flash Raspberry Pi OS Lite (64-bit) with Raspberry Pi Imager, turn on SSH + Wi-Fi in OS Customization, boot your Pi, then pick “Yes” above."
+                        <div class="banner row between">
+                            <div>
+                                <b>"Ready to flash Raspberry Pi OS?"</b>
+                                <div class="muted" style="margin-top:4px">
+                                    "Use PiNAS Flash SD (desktop) to download official OS images, guard against system drives, and bake in Wi-Fi + USB cable access."
+                                </div>
                             </div>
+                            <button class="btn" on:click=move |_| route.set(Route::Flash)>"Open SD Flasher →"</button>
                         </div>
                     })}
                     <div class="row between">

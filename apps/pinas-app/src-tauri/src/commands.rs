@@ -4,12 +4,13 @@ use pinas_core::ssh::TerminalChunk;
 use pinas_core::{Catalog, PiNasCore};
 use pinas_protocol::{
     AddDeviceRequest, AgentChatReply, AgentChatRequest, AgentPreset, AgentProbeResult, AgentProfile, AppInfo,
-    AuditEntry, BoardSummary, BootConfig, DeviceId, DeviceInventory, DeviceSummary, DiscoveredCandidate,
-    Endpoint, EndpointKind, ErrorInfo, ErrorKind, ExecOutput, FileEntry, FormatDiskRequest, LogQuery,
-    MountRequest, NetworkOverview, PackageSummary, PowerAction, ProbeHostResult, RecipeCheckResult,
-    RecipeDetail, RecipeRunOutcome, RecipeRunRequest, RecipeSummary, RecommendedApp, SaveAgentProfileRequest,
-    ServiceAction, ServiceInfo, SmartHealth, StorageOverview, SystemSettings, TelemetrySnapshot,
-    TerminalEvent, WifiNetwork,
+    AuditEntry, BoardSummary, BootConfig, CloudInitBundle, DeviceId, DeviceInventory, DeviceSummary,
+    DiscoveredCandidate, Endpoint, EndpointKind, ErrorInfo, ErrorKind, ExecOutput, FileEntry,
+    FlashSupportInfo, FlashWriteOutcome, FlashWriteRequest, FormatDiskRequest, LogQuery, MountRequest,
+    NetworkOverview, OsImageEntry, PackageSummary, PowerAction, PreconfigOptions, ProbeHostResult,
+    RecipeCheckResult, RecipeDetail, RecipeRunOutcome, RecipeRunRequest, RecipeSummary, RecommendedApp,
+    RemovableDisk, SaveAgentProfileRequest, ServiceAction, ServiceInfo, SmartHealth, StorageOverview,
+    SystemSettings, TelemetrySnapshot, TerminalEvent, WifiNetwork,
 };
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
@@ -614,6 +615,45 @@ pub async fn samba_remove_share(
     share_name: String,
 ) -> Result<(), ErrorInfo> {
     state.core.samba_remove_share(&device_id, &share_name).await
+}
+
+// ───────────────────────── Phase 6: Flash & Provisioning ─────────────────────────
+
+#[tauri::command]
+pub fn flash_support() -> FlashSupportInfo {
+    PiNasCore::flash_support()
+}
+
+#[tauri::command]
+pub async fn flash_os_catalog(board_id: Option<String>) -> Result<(Vec<OsImageEntry>, bool), ErrorInfo> {
+    Ok(PiNasCore::flash_os_catalog(board_id.as_deref()).await)
+}
+
+#[tauri::command]
+pub fn flash_removable_disks() -> Result<Vec<RemovableDisk>, ErrorInfo> {
+    PiNasCore::flash_removable_disks()
+}
+
+#[tauri::command]
+pub fn flash_preview_cloud_init(options: PreconfigOptions) -> Result<CloudInitBundle, ErrorInfo> {
+    PiNasCore::flash_preview_cloud_init(&options)
+}
+
+#[tauri::command]
+pub fn flash_apply_preconfig(
+    state: State<'_, AppState>,
+    boot_dir: String,
+    options: PreconfigOptions,
+) -> Result<FlashWriteOutcome, ErrorInfo> {
+    state.core.flash_apply_preconfig(&boot_dir, &options)
+}
+
+#[tauri::command]
+pub async fn flash_write_disk(
+    state: State<'_, AppState>,
+    request: FlashWriteRequest,
+) -> Result<FlashWriteOutcome, ErrorInfo> {
+    state.core.flash_write_disk(&request).await
 }
 
 #[cfg(test)]

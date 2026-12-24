@@ -36,11 +36,11 @@ fn agent_card(p: AgentPreset) -> impl IntoView {
         AgentTransportKind::InteractiveCli => ("warn", "Interactive CLI"),
     };
     let ram_label = if p.min_ram_mb == 0 {
-        "Runs remotely / any Pi".to_owned()
+        "Any Pi / Remote".to_owned()
     } else if p.min_ram_mb >= 1024 {
-        format!("{} GB+ RAM", p.min_ram_mb / 1024)
+        format!("{} GB+", p.min_ram_mb / 1024)
     } else {
-        format!("{} MB+ RAM", p.min_ram_mb)
+        format!("{} MB+", p.min_ram_mb)
     };
     view! {
         <div class="card stack">

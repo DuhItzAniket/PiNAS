@@ -4,11 +4,13 @@ mod agents;
 mod control;
 mod device_detail;
 mod devices;
+mod flash;
 mod wizard;
 
 pub use agents::Agents;
 pub use device_detail::DeviceDetail;
 pub use devices::Devices;
+pub use flash::Flash;
 pub use wizard::AddWizard;
 
 use crate::ipc::{self, NoArgs};
@@ -169,7 +171,7 @@ pub fn recipe_card(r: RecipeSummary) -> impl IntoView {
                 <ul class="reasons">{reasons.into_iter().map(|w| view! { <li>{w}</li> }).collect_view()}</ul>
             })}
             <div class="row">
-                <button class="btn ghost" disabled=true title="Recipe execution arrives in Phase 3">"Set up…"</button>
+                <span class="chip">"Run inside Device → Recipes"</span>
             </div>
         </div>
     }
