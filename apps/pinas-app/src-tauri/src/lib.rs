@@ -91,6 +91,12 @@ pub fn run() {
             commands::agent_probe,
             commands::agent_chat,
             commands::zeroclaw_status,
+            commands::storage_overview,
+            commands::format_disk,
+            commands::mount_partition,
+            commands::unmount_partition,
+            commands::smart_health,
+            commands::samba_remove_share,
         ])
         .run(tauri::generate_context!())
         .expect("error while running PiNAS");

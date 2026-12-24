@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Changed
 - Switched project license from `MIT OR Apache-2.0` to **Apache-2.0** (`LICENSE`).
 ### Added
+- **Phase 5: NAS & Storage**
+  - Built-in recipes: `recipes/samba-share` (Samba + `wsdd2` discovery + macOS Time Machine `vfs_fruit`) and `recipes/nfs-export`
+  - `pinas-core::storage`: `lsblk -J -b` parser (`mmcblk0` & OS mounts marked protected), strict block-path/mountpoint/UUID/share validators, guarded `format_disk` (live serial + size + typed confirmation), persistent `nofail` UUID mounts, SMART health (`smartctl -j`), and Samba share removal
+  - `pinas-cli`: `storage`, `smart`, `mount`, and `unmount` subcommands
+  - `apps/pinas-app`: **Storage** tab in Device Detail (protected system disk badges, guarded Format Drive drawer, Mount/Unmount controls, SMART check, Samba/Time Machine share creation with `\\host\share` / `smb://host/share` paths, NFS exports)
 - **Phase 4: Pluggable AI Agents Runtime & Unified Chat UI**
   - `pinas-store`: SQLite schema v2 (`agent_profiles` table with zero secret columns; API keys stored strictly in `SecretVault`)
   - `pinas-ssh`: non-PTY line-delimited `spawn_stdio` and `open_direct_tcpip` SSH tunnel streams

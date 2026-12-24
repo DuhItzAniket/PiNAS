@@ -5,10 +5,11 @@ use pinas_core::{Catalog, PiNasCore};
 use pinas_protocol::{
     AddDeviceRequest, AgentChatReply, AgentChatRequest, AgentPreset, AgentProbeResult, AgentProfile, AppInfo,
     AuditEntry, BoardSummary, BootConfig, DeviceId, DeviceInventory, DeviceSummary, DiscoveredCandidate,
-    Endpoint, EndpointKind, ErrorInfo, ErrorKind, ExecOutput, FileEntry, LogQuery, NetworkOverview,
-    PackageSummary, PowerAction, ProbeHostResult, RecipeCheckResult, RecipeDetail, RecipeRunOutcome,
-    RecipeRunRequest, RecipeSummary, RecommendedApp, SaveAgentProfileRequest, ServiceAction, ServiceInfo,
-    SystemSettings, TelemetrySnapshot, TerminalEvent, WifiNetwork,
+    Endpoint, EndpointKind, ErrorInfo, ErrorKind, ExecOutput, FileEntry, FormatDiskRequest, LogQuery,
+    MountRequest, NetworkOverview, PackageSummary, PowerAction, ProbeHostResult, RecipeCheckResult,
+    RecipeDetail, RecipeRunOutcome, RecipeRunRequest, RecipeSummary, RecommendedApp, SaveAgentProfileRequest,
+    ServiceAction, ServiceInfo, SmartHealth, StorageOverview, SystemSettings, TelemetrySnapshot,
+    TerminalEvent, WifiNetwork,
 };
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
@@ -557,6 +558,62 @@ pub async fn agent_chat(
 #[tauri::command]
 pub async fn zeroclaw_status(state: State<'_, AppState>, device_id: DeviceId) -> Result<String, ErrorInfo> {
     state.core.zeroclaw_status(&device_id).await
+}
+
+// ───────────────────────── Phase 5: NAS & Storage ─────────────────────────
+
+#[tauri::command]
+pub async fn storage_overview(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+) -> Result<StorageOverview, ErrorInfo> {
+    state.core.storage_overview(&device_id).await
+}
+
+#[tauri::command]
+pub async fn format_disk(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+    request: FormatDiskRequest,
+) -> Result<(), ErrorInfo> {
+    state.core.format_disk(&device_id, request).await
+}
+
+#[tauri::command]
+pub async fn mount_partition(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+    request: MountRequest,
+) -> Result<(), ErrorInfo> {
+    state.core.mount_partition(&device_id, request).await
+}
+
+#[tauri::command]
+pub async fn unmount_partition(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+    mountpoint: String,
+    remove_fstab: bool,
+) -> Result<(), ErrorInfo> {
+    state.core.unmount_partition(&device_id, &mountpoint, remove_fstab).await
+}
+
+#[tauri::command]
+pub async fn smart_health(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+    device_path: String,
+) -> Result<SmartHealth, ErrorInfo> {
+    state.core.smart_health(&device_id, &device_path).await
+}
+
+#[tauri::command]
+pub async fn samba_remove_share(
+    state: State<'_, AppState>,
+    device_id: DeviceId,
+    share_name: String,
+) -> Result<(), ErrorInfo> {
+    state.core.samba_remove_share(&device_id, &share_name).await
 }
 
 #[cfg(test)]

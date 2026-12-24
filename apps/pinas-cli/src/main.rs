@@ -5,8 +5,8 @@ use clap::{Parser, Subcommand, ValueEnum};
 use pinas_core::discovery::DiscoverOptions;
 use pinas_core::protocol::{
     AddDeviceRequest, AgentChatMessage, AgentChatRequest, AgentTransportKind, Capability, ConnectionState,
-    Endpoint, EndpointKind, LogQuery, PowerAction, RecipeAction, RecipeRunRequest, SaveAgentProfileRequest,
-    ServiceAction, Support,
+    Endpoint, EndpointKind, LogQuery, MountRequest, PowerAction, RecipeAction, RecipeRunRequest,
+    SaveAgentProfileRequest, ServiceAction, Support,
 };
 use pinas_core::recipes::Compatibility;
 use pinas_core::ssh::TerminalChunk;
@@ -368,6 +368,45 @@ enum Command {
         /// Prompt message.
         #[arg(trailing_var_arg = true, required = true)]
         prompt: Vec<String>,
+    },
+    /// Show disks, partitions, Samba shares, and NFS exports.
+    Storage {
+        /// Device name, hostname, or UUID.
+        device: String,
+    },
+    /// Run a SMART health check on an external drive (e.g. /dev/sda).
+    Smart {
+        /// Device name, hostname, or UUID.
+        device: String,
+        /// Whole-disk path (e.g. /dev/sda).
+        disk: String,
+    },
+    /// Mount a partition by UUID (optionally persisting in /etc/fstab with nofail).
+    Mount {
+        /// Device name, hostname, or UUID.
+        device: String,
+        /// Partition UUID.
+        #[arg(long)]
+        uuid: String,
+        /// Target mount point under /mnt/, /srv/, or /media/.
+        #[arg(long)]
+        target: String,
+        /// Filesystem type (default: auto).
+        #[arg(long, default_value = "auto")]
+        fstype: String,
+        /// Persist in /etc/fstab with nofail.
+        #[arg(long)]
+        fstab: bool,
+    },
+    /// Unmount a non-system mount point.
+    Unmount {
+        /// Device name, hostname, or UUID.
+        device: String,
+        /// Mount point to unmount.
+        mountpoint: String,
+        /// Also remove matching entry from /etc/fstab.
+        #[arg(long)]
+        remove_fstab: bool,
     },
     /// Remove a saved device and delete its stored secrets.
     Remove {
@@ -971,6 +1010,82 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
                 .await
                 .map_err(|e| anyhow::anyhow!("{e}"))?;
             println!("{}", reply.reply);
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Storage { device } => {
+            let core = open_core(cli.db.as_deref(), cli.ephemeral)?;
+            let d = core.resolve_device(&device).map_err(|e| anyhow::anyhow!("{e}"))?;
+            let ov = core.storage_overview(&d.id).await.map_err(|e| anyhow::anyhow!("{e}"))?;
+            println!(
+                "Samba: installed={} active={} wsdd2={} host_hint={}",
+                ov.samba_installed, ov.samba_active, ov.wsdd_active, ov.smb_host_hint
+            );
+            for disk in ov.disks {
+                let tag = if disk.is_system_disk { " [SYSTEM PROTECTED]" } else { "" };
+                let gb = disk.size_bytes as f64 / (1024.0 * 1024.0 * 1024.0);
+                println!("Disk {} ({:.1} GiB, {:?}){tag}", disk.path, gb, disk.transport);
+                for p in disk.partitions {
+                    println!(
+                        "  Part {} ({}) uuid={} mount={}",
+                        p.path,
+                        p.fstype.as_deref().unwrap_or("-"),
+                        p.uuid.as_deref().unwrap_or("-"),
+                        p.mountpoint.as_deref().unwrap_or("-")
+                    );
+                }
+            }
+            for s in ov.shares {
+                println!(
+                    "Share {} -> {} (ro={}, guest={}, tm={})",
+                    s.name, s.path, s.read_only, s.guest_ok, s.time_machine
+                );
+            }
+            for e in ov.nfs_exports {
+                println!("NFS: {e}");
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Smart { device, disk } => {
+            let core = open_core(cli.db.as_deref(), cli.ephemeral)?;
+            let d = core.resolve_device(&device).map_err(|e| anyhow::anyhow!("{e}"))?;
+            let sh = core.smart_health(&d.id, &disk).await.map_err(|e| anyhow::anyhow!("{e}"))?;
+            println!("{}: {}", sh.device_path, sh.summary);
+            if let Some(t) = sh.temperature_c {
+                println!("  Temp: {t} °C");
+            }
+            if let Some(h) = sh.power_on_hours {
+                println!("  Power-on hours: {h}");
+            }
+            if let Some(w) = sh.warning {
+                println!("  Warning: {w}");
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Mount { device, uuid, target, fstype, fstab } => {
+            let core = open_core(cli.db.as_deref(), cli.ephemeral)?;
+            let d = core.resolve_device(&device).map_err(|e| anyhow::anyhow!("{e}"))?;
+            core.mount_partition(
+                &d.id,
+                MountRequest {
+                    uuid,
+                    mountpoint: target.clone(),
+                    fstype,
+                    owner: Some(d.username),
+                    persistent_fstab: fstab,
+                },
+            )
+            .await
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
+            println!("Mounted at {target}");
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Unmount { device, mountpoint, remove_fstab } => {
+            let core = open_core(cli.db.as_deref(), cli.ephemeral)?;
+            let d = core.resolve_device(&device).map_err(|e| anyhow::anyhow!("{e}"))?;
+            core.unmount_partition(&d.id, &mountpoint, remove_fstab)
+                .await
+                .map_err(|e| anyhow::anyhow!("{e}"))?;
+            println!("Unmounted {mountpoint}");
             Ok(ExitCode::SUCCESS)
         }
         Command::Remove { device } => {

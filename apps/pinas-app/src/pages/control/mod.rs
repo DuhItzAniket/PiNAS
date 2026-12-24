@@ -8,6 +8,7 @@ mod network;
 mod packages;
 mod recipes;
 mod services;
+mod storage;
 mod system;
 
 pub use agent::AgentTab;
@@ -18,6 +19,7 @@ pub use network::NetworkTab;
 pub use packages::PackagesTab;
 pub use recipes::DeviceRecipesTab;
 pub use services::ServicesTab;
+pub use storage::StorageTab;
 pub use system::SystemTab;
 
 /// Sleep for `ms` milliseconds on `wasm32` using `window.setTimeout`.

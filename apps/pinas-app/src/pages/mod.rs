@@ -268,9 +268,9 @@ pub fn About() -> impl IntoView {
             </div>
             <div class="card stack">
                 <h3>"Roadmap"</h3>
-                <div class="sub">"Phases 2–4 · Control, Network/Recipes & Pluggable AI Agents"</div>
+                <div class="sub">"Phases 2–5 · Control, Network, Agents & NAS Storage"</div>
                 <div>
-                    "Live telemetry & throttling alerts, Network Center (USB/Wi-Fi/Hotspot QR), connection-safe recipe engine with 3-min auto-rollback, systemd services, apt packages, SFTP browser, journalctl logs, config.txt backups, and pluggable AI agents (ZeroClaw, Generic ACP, Ollama, OpenAI-compatible, Custom CLI)."
+                    "Live telemetry & throttling alerts, Network Center (USB/Wi-Fi/Hotspot QR), connection-safe recipe engine, NAS & Storage (lsblk, guarded format, nofail fstab mounts, Samba/Time Machine, NFS, SMART), and pluggable AI agents (ZeroClaw, Generic ACP, Ollama, OpenAI-compatible, Custom CLI)."
                 </div>
                 <div class="chip">"github.com/DuhItzAniket/PiNAS"</div>
             </div>

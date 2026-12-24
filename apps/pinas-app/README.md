@@ -55,7 +55,7 @@ $env:NDK_HOME = "$env:ANDROID_HOME\ndk\28.2.13676358"
 cargo tauri android build --debug --apk --target aarch64
 ```
 
-## Status (Phases 2–4: Control, Network/Recipes & Pluggable AI Agents)
+## Status (Phases 2–5: Control, Network/Recipes, Pluggable AI Agents & NAS Storage)
 
 - App shell with sidebar (desktop) / bottom navigation (mobile), light & dark themes
 - **Devices**: real SQLite (schema v2) + OS keychain persistence, Connect / Disconnect / Remove actions, onboarding empty state
@@ -63,14 +63,8 @@ cargo tauri android build --debug --apk --target aarch64
 - **Device Detail**:
   - **Dashboard**: live CPU & temperature SVG sparklines, RAM/swap/disk/network cards, `vcgencmd` throttling/power warnings, 3s auto-refresh, reboot/shutdown with reconnect polling, hardware inventory, and endpoint priority manager
   - **Network**: USB gadget status, saved Wi-Fi profiles, Wi-Fi scanner/safe connect (`wifi-client`), and active Hotspot card with inline SVG QR code (`qrcodegen`)
+  - **Storage**: `lsblk` disks/partitions (system disk protected), guarded Format Drive drawer, persistent `nofail` UUID mounts, SMART health check, Samba/Time Machine share creation (`\\host\share` / `smb://host/share`), and NFS exports
   - **Agent**: per-device pluggable AI profile selector/editor (`ZeroClaw`, `Generic ACP`, `Ollama`, `OpenAI-Compatible API`, `Custom CLI`), live Test Connection probe (zero open ports for ACP), ZeroClaw status, and unified Chat UI
-  - **Services**: systemd unit list with filters, Start/Stop/Restart/Enable/Disable, and direct jump to unit logs
-  - **Packages**: `apt update`/`upgrade`, search, install/remove, and curated Recommended Apps
-  - **Files**: SFTP browser, mkdir/rename/delete, text file preview/editor, and upload/download
-  - **Logs**: `journalctl` viewer with unit, priority, time window, and line count filters
-  - **System**: `config.txt` structured toggles + raw editor with timestamped backups/restore, hostname, timezone, Wi-Fi country, and change password
-  - **Terminal**: built-in **xterm.js** SSH PTY shell (`public/vendor/`)
-  - **Recipes**: live `check` badges, auto-generated typed parameter forms, snapshot/watchdog preview, Apply/Rollback, and parsed `JobEvent` logs
-  - **Activity**: redacted audit log
+  - **Services**, **Packages**, **Files** (SFTP + editor), **Logs** (`journalctl`), **System** (`config.txt` backups + OS settings), **Terminal** (`xterm.js`), **Recipes** (live `check`, typed forms, Apply/Rollback), and **Activity** (redacted audit log)
 - **AI Agents & Boards**: preset browser ([ADR-0004](../../docs/adr/0004-pluggable-agent-backends.md)) and embedded capability matrix
-- Next (Phase 5): NAS & storage (disk discovery, format wizard, fstab UUID mounts, Samba shares)
+- Next (Phase 6): Flash & provisioning (OS catalog, elevated SD writer, cloud-init)
