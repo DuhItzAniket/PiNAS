@@ -16,6 +16,7 @@ pinas-store.workspace = true
 pinas-ssh.workspace = true
 pinas-discovery.workspace = true
 pinas-agent.workspace = true
+pinas-flash.workspace = true
 
 tokio.workspace = true
 tracing.workspace = true

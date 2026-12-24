@@ -6,6 +6,7 @@
 
 pub mod agents;
 pub mod control;
+pub mod flash_ops;
 pub mod inventory;
 pub mod manager;
 pub mod network;
@@ -18,6 +19,7 @@ pub use manager::PiNasCore;
 pub use pinas_agent as agent;
 pub use pinas_boards as boards;
 pub use pinas_discovery as discovery;
+pub use pinas_flash as flash;
 pub use pinas_protocol as protocol;
 pub use pinas_recipes as recipes;
 pub use pinas_ssh as ssh;

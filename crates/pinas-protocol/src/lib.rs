@@ -1294,6 +1294,173 @@ pub struct StorageOverview {
     pub smb_host_hint: String,
 }
 
+// ───────────────────────── Phase 6: Flash & provisioning types ─────────────────────────
+
+/// Whether SD-card flashing is supported on the current host platform.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FlashSupportInfo {
+    /// True on Windows, macOS, and Linux desktops; false on mobile.
+    pub supported: bool,
+    /// Host platform name (`windows`, `macos`, `linux`, `android`, `ios`).
+    pub platform: String,
+    /// Plain-language reason when unsupported.
+    pub reason: Option<String>,
+}
+
+/// One official Raspberry Pi OS image entry.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OsImageEntry {
+    /// Stable catalog identifier.
+    pub id: String,
+    /// Display name (e.g. `Raspberry Pi OS Lite (64-bit)`).
+    pub name: String,
+    /// Short description.
+    pub description: String,
+    /// Direct download URL (`.img.xz` or `.img`).
+    pub url: String,
+    /// Uncompressed image size in bytes, if published.
+    pub extract_size: Option<u64>,
+    /// Expected SHA-256 hex digest of the uncompressed image, if published.
+    pub extract_sha256: Option<String>,
+    /// Download size in bytes, if published.
+    pub download_size: Option<u64>,
+    /// Release date string, if published.
+    pub release_date: Option<String>,
+    /// Provisioning format (`cloudinit-rpi`, `systemd`, etc.).
+    pub init_format: Option<String>,
+    /// Compatible Raspberry Pi Imager device tags.
+    pub devices: Vec<String>,
+    /// Highlighted recommendation for the selected board.
+    pub recommended: bool,
+}
+
+/// One removable SD card or USB drive eligible for flashing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemovableDisk {
+    /// Short confirmation identifier (e.g. `disk2` or `sda`).
+    pub id: String,
+    /// Raw device path (e.g. `\\.\PhysicalDrive2`, `/dev/sda`, `/dev/rdisk2`).
+    pub path: String,
+    /// Friendly hardware model name.
+    pub name: String,
+    /// Total capacity in bytes.
+    pub size_bytes: u64,
+    /// Bus type (`USB`, `SD`, `mmc`, ...).
+    pub bus: String,
+    /// Any currently mounted drive letters / mount points.
+    pub mountpoints: Vec<String>,
+}
+
+/// First-boot cloud-init pre-configuration options written to the FAT boot partition.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PreconfigOptions {
+    /// Initial hostname (e.g. `pinas`).
+    pub hostname: String,
+    /// Initial login username.
+    pub username: String,
+    /// Optional login password (redacted from Debug/logs).
+    pub password: Option<String>,
+    /// Optional SSH public key (if omitted, PiNAS can generate one during flashing).
+    pub ssh_public_key: Option<String>,
+    /// Optional Wi-Fi SSID to join on first boot.
+    pub wifi_ssid: Option<String>,
+    /// Optional Wi-Fi password (redacted from Debug/logs).
+    pub wifi_password: Option<String>,
+    /// 2-letter ISO Wi-Fi regulatory country code (e.g. `IN`, `US`).
+    pub wifi_country: Option<String>,
+    /// IANA timezone (e.g. `Asia/Kolkata`, `UTC`).
+    pub timezone: String,
+    /// Locale (e.g. `en_US.UTF-8`).
+    pub locale: String,
+    /// Enable `dtoverlay=dwc2,dr_mode=peripheral` in `config.txt` for USB cable networking.
+    pub enable_usb_gadget: bool,
+    /// Enable first-boot hotspot script note/config.
+    pub enable_hotspot: bool,
+    /// Optional hotspot SSID.
+    pub hotspot_ssid: Option<String>,
+    /// Optional hotspot password (redacted from Debug/logs).
+    pub hotspot_password: Option<String>,
+}
+
+impl fmt::Debug for PreconfigOptions {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PreconfigOptions")
+            .field("hostname", &self.hostname)
+            .field("username", &self.username)
+            .field("password", &self.password.as_ref().map(|_| "[REDACTED]"))
+            .field("ssh_public_key", &self.ssh_public_key.is_some())
+            .field("wifi_ssid", &self.wifi_ssid)
+            .field("wifi_password", &self.wifi_password.as_ref().map(|_| "[REDACTED]"))
+            .field("wifi_country", &self.wifi_country)
+            .field("timezone", &self.timezone)
+            .field("locale", &self.locale)
+            .field("enable_usb_gadget", &self.enable_usb_gadget)
+            .field("enable_hotspot", &self.enable_hotspot)
+            .field("hotspot_ssid", &self.hotspot_ssid)
+            .field("hotspot_password", &self.hotspot_password.as_ref().map(|_| "[REDACTED]"))
+            .finish()
+    }
+}
+
+/// Generated cloud-init NoCloud files ready to preview or write to the boot partition.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CloudInitBundle {
+    /// `meta-data` YAML document.
+    pub meta_data: String,
+    /// `user-data` YAML document.
+    pub user_data: String,
+    /// Optional `network-config` Netplan v2 YAML document.
+    pub network_config: Option<String>,
+    /// Lines to append idempotently to `config.txt`.
+    pub config_txt_append: Vec<String>,
+    /// Newly generated SSH public key (OpenSSH format), if one was created.
+    pub generated_public_key: Option<String>,
+}
+
+/// Guarded request to download, verify, and flash an OS image to a removable drive.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FlashWriteRequest {
+    /// HTTPS image URL (`.img.xz` or `.img`).
+    pub image_url: String,
+    /// Expected uncompressed SHA-256 hex digest, if known.
+    pub extract_sha256: Option<String>,
+    /// Target removable disk path (`\\.\PhysicalDriveN`, `/dev/sdX`, ...).
+    pub disk_path: String,
+    /// Typed confirmation matching [`RemovableDisk::id`].
+    pub confirm_disk_id: String,
+    /// Optional pre-configuration options.
+    pub preconfig: Option<PreconfigOptions>,
+}
+
+impl fmt::Debug for FlashWriteRequest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("FlashWriteRequest")
+            .field("image_url", &self.image_url)
+            .field("extract_sha256", &self.extract_sha256)
+            .field("disk_path", &self.disk_path)
+            .field("confirm_disk_id", &self.confirm_disk_id)
+            .field("has_preconfig", &self.preconfig.is_some())
+            .finish()
+    }
+}
+
+/// Result of a flash or pre-configuration operation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FlashWriteOutcome {
+    /// True if the write & verification completed cleanly.
+    pub ok: bool,
+    /// Uncompressed bytes written.
+    pub bytes_written: u64,
+    /// True if SHA-256 matched the published digest.
+    pub sha256_verified: bool,
+    /// Files written to the boot partition.
+    pub preconfig_written: Vec<String>,
+    /// Boot directory path if mounted/written.
+    pub boot_dir: Option<String>,
+    /// Human-readable summary.
+    pub summary: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
