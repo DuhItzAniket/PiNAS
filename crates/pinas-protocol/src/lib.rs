@@ -1461,6 +1461,52 @@ pub struct FlashWriteOutcome {
     pub summary: String,
 }
 
+// ───────────────────────── Phase 7: Mobile QR Pairing ─────────────────────────
+
+/// Short-lived encrypted device pairing export shown as a QR code + 6-digit PIN.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PairingExport {
+    /// Encrypted pairing token (`pinas-pair://v1/...`).
+    pub token: String,
+    /// 6-digit verification PIN required to decrypt `token`.
+    pub pin: String,
+    /// Ready-to-render SVG QR code encoding `token`.
+    pub qr_svg: String,
+    /// Remaining lifetime in seconds.
+    pub expires_in_secs: u64,
+    /// Friendly name of the exported device.
+    pub device_name: String,
+}
+
+impl fmt::Debug for PairingExport {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PairingExport")
+            .field("token", &"[REDACTED]")
+            .field("pin", &"[REDACTED]")
+            .field("expires_in_secs", &self.expires_in_secs)
+            .field("device_name", &self.device_name)
+            .finish()
+    }
+}
+
+/// Request to import a paired device from another PiNAS instance.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PairingImportRequest {
+    /// Encrypted pairing token (`pinas-pair://v1/...`).
+    pub token: String,
+    /// 6-digit PIN displayed on the exporting device.
+    pub pin: String,
+}
+
+impl fmt::Debug for PairingImportRequest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PairingImportRequest")
+            .field("token", &"[REDACTED]")
+            .field("pin", &"[REDACTED]")
+            .finish()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

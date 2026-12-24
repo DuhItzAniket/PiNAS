@@ -219,10 +219,10 @@ fn browse_mdns(duration: Duration) -> Vec<DiscoveredCandidate> {
                         .map(|s| s.split('[').next().unwrap_or(s).trim().to_owned())
                         .filter(|s| !s.is_empty());
                     let port = if info.port == 0 { 22 } else { info.port };
-                    // Prefer an IPv4 address if resolved, else keep `.local` hostname.
                     let ipv4 =
                         info.addresses.iter().find(|a| a.is_ipv4()).map(|a| a.to_ip_addr().to_string());
-                    let target_host = if !host.is_empty() { host } else { ipv4.unwrap_or_default() };
+                    let target_host = preferred_mdns_host(&host, ipv4.as_deref());
+                    let label = label.or_else(|| (!host.is_empty()).then_some(host));
                     if !target_host.is_empty() {
                         found.push(DiscoveredCandidate {
                             host: target_host,
@@ -276,6 +276,17 @@ async fn sweep_subnet(prefix: &str, timeout: Duration) -> Vec<DiscoveredCandidat
         }
     }
     out
+}
+
+/// Pick the best connectable host from an mDNS resolution.
+///
+/// Prefers a resolved IPv4 literal over a `.local` hostname so platforms
+/// without libc mDNS resolution (such as Android) can connect directly.
+pub fn preferred_mdns_host(hostname: &str, ipv4: Option<&str>) -> String {
+    if let Some(ip) = ipv4.map(str::trim).filter(|s| !s.is_empty()) {
+        return ip.to_owned();
+    }
+    hostname.trim().to_owned()
 }
 
 /// Deduplicate candidates by `(lowercase host, port)`, preserving higher-priority sources
@@ -367,6 +378,13 @@ mod tests {
         assert_eq!(out[0].source, "usb_gadget");
         assert_eq!(out[1].source, "hostname");
         assert_eq!(out[1].name.as_deref(), Some("RP"));
+    }
+
+    #[test]
+    fn preferred_mdns_host_prefers_ipv4() {
+        assert_eq!(preferred_mdns_host("rp.local", Some("10.59.186.77")), "10.59.186.77");
+        assert_eq!(preferred_mdns_host("rp.local", None), "rp.local");
+        assert_eq!(preferred_mdns_host("rp.local", Some("  ")), "rp.local");
     }
 
     #[tokio::test]

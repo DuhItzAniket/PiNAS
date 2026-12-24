@@ -10,6 +10,7 @@ pub mod flash_ops;
 pub mod inventory;
 pub mod manager;
 pub mod network;
+pub mod pairing;
 pub mod recipe_engine;
 pub mod redact;
 pub mod session_pool;

@@ -1776,6 +1776,7 @@ dependencies = [
 name = "pinas-core"
 version = "0.0.1"
 dependencies = [
+ "base64",
  "pinas-agent",
  "pinas-boards",
  "pinas-discovery",
@@ -1786,6 +1787,7 @@ dependencies = [
  "pinas-store",
  "qrcodegen",
  "rand",
+ "ring",
  "russh",
  "serde",
  "serde_json",
@@ -1861,17 +1863,21 @@ dependencies = [
 name = "pinas-store"
 version = "0.0.1"
 dependencies = [
+ "apple-native-keyring-store",
  "base64",
  "directories",
  "jiff",
  "keyring",
+ "keyring-core",
  "pinas-protocol",
+ "ring",
  "rusqlite",
  "serde",
  "serde_json",
  "thiserror",
  "tracing",
  "uuid",
+ "zeroize",
 ]
 
 [[package]]
