@@ -31,3 +31,18 @@ Sources: USB gadget support follows Raspberry Pi's own `rpi-usb-gadget` supporte
 - **armv6 boards (Zero / Zero W / Pi 1):** only 32-bit Pi OS. ZeroClaw has no prebuilt armv6 binary; PiNAS will flag the agent as unsupported (or offer a slow source build).
 
 Want your board verified? Run `cargo run -p pinas-cli -- identify "<model string>"`, then open a "Board report" issue with the output of `cat /proc/device-tree/model` and `iw list`.
+
+## Hardware Verification & Performance Budget (Phase 8)
+
+| Board | OS Tested | Verified Paths | Status |
+|---|---|---|---|
+| **Pi Zero 2 W** | Debian 13 (trixie), aarch64 | USB (`10.55.0.1`), Wi-Fi LAN (`10.59.186.77`), Hotspot (`RP-Zero-AP` `192.168.4.1`), ZeroClaw `0.9.1` ACP | Verified |
+| Pi Zero W | — | — | Pending hardware |
+| Pi 3 B / B+ | — | — | Pending hardware |
+| Pi 4 B | — | — | Pending hardware |
+| Pi 5 | — | — | Pending hardware |
+
+Observed runtime footprint (reference board & phone):
+- **Pi Zero 2 W overhead:** `0` additional open listening ports; `~140 / 415 MiB` total OS RAM in use (`0` swap used) during idle SSH monitoring.
+- **Android cold start (`moto_g35_5G`):** `946 ms` (debug build, including Android Keystore master-key unwrap and SQLite reopen).
+- **Desktop target budget:** `< 2 s` cold start (release build).

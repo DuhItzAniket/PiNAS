@@ -1,0 +1,8 @@
+[book]
+title = "PiNAS Documentation"
+authors = ["Aniket and PiNAS contributors"]
+language = "en"
+src = "docs"
+
+[build]
+build-dir = "target/book"

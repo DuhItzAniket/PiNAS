@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Changed
 - Switched project license from `MIT OR Apache-2.0` to **Apache-2.0** (`LICENSE`).
 ### Added
+- **Phase 8: 1.0 Hardening (local draft — awaiting review)**
+  - Security: removed a temporary test password literal from `redact.rs`, added hostile/malformed/tampered-input tests across `control`, `storage`, `network`, and `pairing` parsers, and documented the threat model in `docs/SECURITY.md`
+  - CI & Release: fixed experimental iOS simulator Rosetta 2 Homebrew failure in `.github/workflows/app.yml` (`arch -arm64 brew install xcodegen libimobiledevice`), added draft-only `.github/workflows/release.yml` with `SHA256SUMS.txt` and optional signing secret hooks, and wrote `docs/RELEASING.md`
+  - UX, Accessibility & i18n: fixed Device Detail header status-pill lag on auto-reconnect, collapsed `Agents`/`Recipes`/`Boards` into a single expandable **Catalog** page (3 desktop tabs / 2 mobile tabs, removing dead mobile Flash tab), collapsed Dashboard inventory by default with skeleton shimmer loaders, added 60fps transitions/micro-interactions (`cubic-bezier`, press scale, animated progress bars, live status dot pulse, smooth drawer/view entrances), added toggleable procedural Web Audio sound effects (`public/vendor/pinas-sfx.js`, `src/sound.rs`), added `:focus-visible` outlines, `prefers-reduced-motion`, ARIA roles, `?`/`Escape` shortcuts for **Help**, and **10-language international i18n** (`English`, `Español`, `Français`, `Deutsch`, `Português`, `हिन्दी`, `中文`, `日本語`, `한국어`, `العربية` with RTL support & OS locale auto-detection)
+  - Docs: added `book.toml`, `docs/SUMMARY.md`, task-based guides (`usb-cable-access.md`, `make-a-nas.md`, `chat-with-your-pi.md`), hardware sign-off table in `docs/BOARD_SUPPORT.md`, and `docs/RELEASE_NOTES_v1.0.0-draft.md`
 - **Phase 7: Mobile**
   - `pinas-store`: AES-256-GCM `EncryptedFileVault` (atomic `0600` writes, `PNV1` envelope, zero plaintext keys on flash) and iOS `IosKeychainVault` (`apple-native-keyring-store/protected`)
   - Android native integration (`MainActivity.kt` & `AndroidManifest.xml`): **Android Keystore** wrapping key (`pinas_vault_master_v1`), `WifiManager.MulticastLock` for mDNS, edge-to-edge light/dark status-bar & nav-bar icon contrast sync, and `WifiNetworkSuggestion` hotspot onboarding helper

@@ -2,10 +2,12 @@ use super::{format_bytes, format_uptime, sleep_ms, sparkline_svg};
 use crate::icons::{Ico, Icon};
 use crate::ipc;
 use crate::pages::{endpoint_kind_label, error_banner, render};
+use crate::sound::{self, Sfx};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use pinas_protocol::{
-    DeviceId, DeviceInventory, DeviceSummary, EndpointKind, ErrorInfo, PowerAction, TelemetrySnapshot,
+    ConnectionState, DeviceId, DeviceInventory, DeviceSummary, EndpointKind, ErrorInfo, PowerAction,
+    TelemetrySnapshot,
 };
 use serde::Serialize;
 use wasm_bindgen::JsCast as _;
@@ -93,6 +95,13 @@ pub fn DashboardTab(
                             h.remove(0);
                         }
                     });
+                }
+                let is_connected = matches!(
+                    device.get_untracked(),
+                    Some(Ok(ref d)) if matches!(d.state, ConnectionState::Connected { .. })
+                );
+                if !is_connected {
+                    on_refresh_device.run(());
                 }
             }
             telemetry.set(Some(res));
@@ -188,7 +197,7 @@ pub fn DashboardTab(
                             prop:checked=move || auto_refresh.get()
                             on:change=move |ev| auto_refresh.set(event_target_checked(&ev))
                         />
-                        <span>"Auto-refresh every 3s"</span>
+                        <span>"Live · 3s"</span>
                     </label>
                     <button class="btn ghost key-btn" on:click=move |_| sample_once()>
                         <Ico icon=Icon::Refresh size=13 />
@@ -228,7 +237,14 @@ pub fn DashboardTab(
             {move || action_err.get().map(error_banner)}
 
             {move || match telemetry.get() {
-                None => view! { <div class="card"><p class="muted">"Collecting live telemetry…"</p></div> }.into_any(),
+                None => view! {
+                    <div class="metrics-grid">
+                        <div class="card skel-card"><div class="skel skel-line" style="width:45%"></div><div class="skel skel-block"></div></div>
+                        <div class="card skel-card"><div class="skel skel-line" style="width:55%"></div><div class="skel skel-block"></div></div>
+                        <div class="card skel-card"><div class="skel skel-line" style="width:40%"></div><div class="skel skel-line" style="width:100%"></div></div>
+                        <div class="card skel-card"><div class="skel skel-line" style="width:50%"></div><div class="skel skel-line" style="width:70%"></div></div>
+                    </div>
+                }.into_any(),
                 Some(Err(e)) => error_banner(e).into_any(),
                 Some(Ok(t)) => {
                     let ram_pct = if t.ram_total_mb > 0 {
@@ -277,9 +293,9 @@ pub fn DashboardTab(
                                     <div class="spark-wrap" inner_html=temp_svg></div>
                                     <div class="sub">
                                         {if t.throttled_raw == Some(0) {
-                                            "Power & thermals healthy (0x0)".to_owned()
+                                            "Healthy".to_owned()
                                         } else {
-                                            t.throttled_raw.map(|r| format!("Throttle mask 0x{r:x}")).unwrap_or_else(|| "vcgencmd unavailable".into())
+                                            t.throttled_raw.map(|r| format!("0x{r:x}")).unwrap_or_else(|| "n/a".into())
                                         }}
                                     </div>
                                 </div>
@@ -324,8 +340,8 @@ pub fn DashboardTab(
                 }
             }}
 
-            <details class="card" open=true>
-                <summary style="cursor:pointer;font-weight:600">"Hardware Inventory & Access Endpoints"</summary>
+            <details class="card">
+                <summary style="cursor:pointer;font-weight:600">"Inventory & Endpoints"</summary>
                 <div class="stack" style="margin-top:14px">
                     {render(inventory, |inv| {
                         view! {
@@ -355,7 +371,7 @@ pub fn DashboardTab(
                     })}
 
                     <div class="stack">
-                        <h3>"Access endpoints (tried in priority order)"</h3>
+                        <h3>"Endpoints"</h3>
                         {move || device.get().and_then(Result::ok).map(|d| view! {
                             <div class="row">
                                 {d.endpoints.into_iter().map(|e| view! {
@@ -398,10 +414,14 @@ pub fn DashboardTab(
                                 spawn_local(async move {
                                     match ipc::invoke::<_, DeviceSummary>("add_device_endpoint", &args).await {
                                         Ok(updated) => {
+                                            sound::play(Sfx::Success);
                                             device.set(Some(Ok(updated)));
                                             new_ep_host.set(String::new());
                                         }
-                                        Err(e) => action_err.set(Some(e)),
+                                        Err(e) => {
+                                            sound::play(Sfx::Error);
+                                            action_err.set(Some(e));
+                                        }
                                     }
                                 });
                             }>

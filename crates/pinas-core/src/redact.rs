@@ -47,13 +47,13 @@ mod tests {
     #[test]
     fn scrubs_registered_secrets_longest_first() {
         let redactor = SecretRedactor::default();
-        redactor.register("MyPass");
-        redactor.register("MyPassword@1234567890");
+        redactor.register("ExampleSecret");
+        redactor.register("ExampleSecretPassword!987654");
         redactor.register("x"); // ignored (< 3 chars)
 
-        let raw = "echo MyPassword@1234567890 | sudo -S id # x";
+        let raw = "echo ExampleSecretPassword!987654 | sudo -S id # x";
         let scrubbed = redactor.scrub(raw);
         assert_eq!(scrubbed, "echo [REDACTED] | sudo -S id # x");
-        assert!(!scrubbed.contains("MyPassword"));
+        assert!(!scrubbed.contains("ExampleSecret"));
     }
 }

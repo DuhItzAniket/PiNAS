@@ -579,4 +579,22 @@ mod tests {
         assert!(validate_backup_name("config.txt.20261224_001500").is_ok());
         assert!(validate_backup_name("../etc/passwd").is_err());
     }
+
+    #[test]
+    fn hostile_inputs_never_panic() {
+        for garbage in ["", "   ", "{", "null", "[]", "{\"cpu_pct\":\"nope\"}", "\x00\x01\x02"] {
+            let _ = parse_telemetry_json(garbage, "2026-12-24T00:00:00Z".into());
+            let _ = parse_services_output(garbage);
+            let _ = parse_apt_search(garbage, garbage, 0);
+            let _ = parse_boot_toggles(garbage);
+            let _ = parse_throttled_hex(garbage);
+        }
+        assert!(validate_unit_name("").is_err());
+        assert!(validate_unit_name("$(id)").is_err());
+        assert!(validate_package_name("pkg|sh").is_err());
+        assert!(validate_hostname("host`id`").is_err());
+        assert!(validate_timezone("../../etc/shadow").is_err());
+        assert!(validate_wifi_country("1A").is_err());
+        assert!(validate_backup_name("config.txt.abc;id").is_err());
+    }
 }

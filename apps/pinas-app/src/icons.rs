@@ -6,12 +6,12 @@ use leptos::prelude::*;
 pub enum Icon {
     Devices,
     Flash,
-    Agents,
-    Recipes,
-    Boards,
+    Catalog,
     Help,
     Sun,
     Moon,
+    VolumeOn,
+    VolumeOff,
     Plus,
     Refresh,
     ArrowLeft,
@@ -31,14 +31,8 @@ fn path_markup(icon: Icon) -> &'static str {
         Icon::Flash => {
             r#"<path d="M6 3h9l3 3v15H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M9 3v4M12 3v4M8 14h8v4H8z"/>"#
         }
-        Icon::Agents => {
-            r#"<polyline points="5 8 9 12 5 16"/><line x1="12" y1="16" x2="19" y2="16"/><rect x="2.5" y="4" width="19" height="16" rx="2"/>"#
-        }
-        Icon::Recipes => {
-            r#"<line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="17" r="2"/>"#
-        }
-        Icon::Boards => {
-            r#"<rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/>"#
+        Icon::Catalog => {
+            r#"<path d="m12 3 9 4.5-9 4.5-9-4.5Z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/>"#
         }
         Icon::Help => {
             r#"<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 4.9.8c0 1.7-2.4 2.1-2.4 3.4"/><path d="M12 17h.01"/>"#
@@ -47,6 +41,10 @@ fn path_markup(icon: Icon) -> &'static str {
             r#"<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>"#
         }
         Icon::Moon => r#"<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/>"#,
+        Icon::VolumeOn => {
+            r#"<path d="M11 5 6 9H3v6h3l5 4Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.8a9 9 0 0 1 0 12.4"/>"#
+        }
+        Icon::VolumeOff => r#"<path d="M11 5 6 9H3v6h3l5 4Z"/><path d="m16 9 6 6M22 9l-6 6"/>"#,
         Icon::Plus => r#"<path d="M12 5v14M5 12h14"/>"#,
         Icon::Refresh => r#"<path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/>"#,
         Icon::ArrowLeft => r#"<path d="M19 12H5M11 6l-6 6 6 6"/>"#,

@@ -1,0 +1,181 @@
+name: Release (Draft)
+
+# Creates a DRAFT GitHub Release with checksummed binaries and optional code signing.
+# Trigger manually via workflow_dispatch or by pushing a v* tag after review.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version tag (e.g. v1.0.0)"
+        required: true
+        type: string
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  prepare:
+    name: Prepare draft release
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: meta
+        run: |
+          TAG="${{ github.event.inputs.version || github.ref_name }}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --draft --title "PiNAS $TAG" --generate-notes
+          fi
+
+  cli:
+    name: CLI (${{ matrix.os }})
+    needs: prepare
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            bin: pinas
+            asset: pinas-cli-linux-x86_64
+          - os: windows-latest
+            bin: pinas.exe
+            asset: pinas-cli-windows-x86_64.exe
+          - os: macos-latest
+            bin: pinas
+            asset: pinas-cli-macos-arm64
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release -p pinas-cli
+      - name: Stage artifact & SHA-256
+        shell: bash
+        run: |
+          mkdir -p out
+          cp "target/release/${{ matrix.bin }}" "out/${{ matrix.asset }}"
+          (cd out && sha256sum "${{ matrix.asset }}" > "${{ matrix.asset }}.sha256")
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.asset }}
+          path: out/*
+
+  desktop:
+    name: Desktop (${{ matrix.os }})
+    needs: prepare
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/pinas-app -> target
+      - name: Linux system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: trunk@0.22.2,tauri-cli@2.13.1
+      - name: Build desktop bundles
+        working-directory: apps/pinas-app
+        env:
+          # Optional signing secrets (see docs/RELEASING.md).
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: cargo tauri build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pinas-desktop-${{ matrix.os }}
+          path: |
+            apps/pinas-app/target/release/bundle/**/*.deb
+            apps/pinas-app/target/release/bundle/**/*.rpm
+            apps/pinas-app/target/release/bundle/**/*.AppImage
+            apps/pinas-app/target/release/bundle/**/*.msi
+            apps/pinas-app/target/release/bundle/**/*.exe
+            apps/pinas-app/target/release/bundle/**/*.dmg
+            apps/pinas-app/target/release/bundle/**/*.sig
+          if-no-files-found: warn
+
+  android:
+    name: Android APK (arm64)
+    needs: prepare
+    runs-on: ubuntu-24.04
+    env:
+      NDK_VERSION: 28.2.13676358
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install Android SDK & NDK
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMGR="$(find "$SDK/cmdline-tools" -name sdkmanager -type f | sort -V | tail -n1)"
+          yes | "$SDKMGR" --licenses >/dev/null || true
+          "$SDKMGR" --install "ndk;${NDK_VERSION}" "platforms;android-37.0" "build-tools;36.1.0"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$SDK/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown,aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/pinas-app -> target
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: trunk@0.22.2,tauri-cli@2.13.1
+      - name: Build Android APK
+        working-directory: apps/pinas-app
+        run: cargo tauri android build --apk --target aarch64
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pinas-android-arm64
+          path: apps/pinas-app/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+
+  attach:
+    name: Attach assets & SHA256SUMS to draft release
+    needs: [prepare, cli, desktop, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          path: dist
+          merge-multiple: false
+      - name: Generate SHA256SUMS.txt & upload to draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          mkdir -p release-files
+          find dist -type f ! -name '*.sha256' -exec cp {} release-files/ \;
+          (cd release-files && sha256sum * > SHA256SUMS.txt)
+          gh release upload "$TAG" release-files/* --clobber

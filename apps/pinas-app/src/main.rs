@@ -2,9 +2,11 @@
 
 mod app;
 mod help;
+mod i18n;
 mod icons;
 mod ipc;
 mod pages;
+mod sound;
 mod theme;
 
 fn main() {

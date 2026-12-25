@@ -428,4 +428,22 @@ mod tests {
         assert!(!rdbg.contains("SECRET"));
         assert!(!rdbg.contains("987654"));
     }
+
+    #[test]
+    fn pairing_rejects_malformed_and_tampered_tokens() {
+        let (src, src_id) = seed_core();
+        for bad in ["", "wrong-prefix://abc", "pinas-pair://v1/!!!", "pinas-pair://v1/AAAA"] {
+            let err = src.import_pairing(PairingImportRequest { token: bad.into(), pin: "123456".into() });
+            assert!(err.is_err(), "expected error for malformed token {bad:?}");
+        }
+        let exported = src.export_pairing(&src_id, 300).unwrap();
+        let mut bytes: Vec<u8> = exported.token.bytes().collect();
+        if let Some(last) = bytes.last_mut() {
+            *last = if *last == b'A' { b'B' } else { b'A' };
+        }
+        let tampered = String::from_utf8(bytes).unwrap();
+        let err =
+            src.import_pairing(PairingImportRequest { token: tampered, pin: exported.pin }).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::AuthFailed);
+    }
 }

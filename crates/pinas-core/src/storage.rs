@@ -601,6 +601,22 @@ mod tests {
     }
 
     #[test]
+    fn hostile_storage_inputs_never_panic() {
+        for garbage in ["", "   ", "{", "null", "{}", "{\"blockdevices\":null}", "\x00\x01"] {
+            let _ = parse_lsblk_json(garbage);
+            let _ = parse_samba_shares(garbage);
+            let _ = parse_smartctl_json("/dev/sda", garbage);
+        }
+        assert!(validate_block_path("/dev/mmcblk0").is_err());
+        assert!(validate_block_path("/dev/sda;rm").is_err());
+        assert!(validate_block_path("/etc/passwd").is_err());
+        assert!(validate_mountpoint("/").is_err());
+        assert!(validate_mountpoint("/mnt/../etc").is_err());
+        assert!(validate_uuid("bad'uuid").is_err());
+        assert!(validate_share_name("../root").is_err());
+    }
+
+    #[test]
     fn validators_refuse_system_disk_and_bad_paths() {
         assert!(validate_block_path("/dev/sda").is_ok());
         assert!(validate_block_path("/dev/nvme0n1").is_ok());

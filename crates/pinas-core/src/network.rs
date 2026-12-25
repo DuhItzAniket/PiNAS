@@ -207,4 +207,16 @@ mod tests {
         assert!(svg.contains("<path d="));
         assert!(!svg.contains("Pass;word:1"));
     }
+
+    #[test]
+    fn hostile_network_inputs_never_panic() {
+        for garbage in ["", "   ", "::::", "\\", "Station", "signal:", "lo UNKNOWN\n", "\x00\n\t"] {
+            let _ = parse_ip_brief(garbage);
+            let _ = parse_wifi_scan(garbage);
+            let _ = parse_wifi_profiles(garbage);
+            let _ = parse_iw_stations(garbage);
+        }
+        let escaped = escape_wifi_qr(r#"a\b;c,d:e"f"#);
+        assert_eq!(escaped, r#"a\\b\;c\,d\:e\"f"#);
+    }
 }

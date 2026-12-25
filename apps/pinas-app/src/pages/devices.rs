@@ -1,7 +1,9 @@
-use super::{Loaded, endpoint_kind_label, error_banner, page_head, render, status_pill};
+use super::{Loaded, endpoint_kind_label, error_banner, render, status_pill};
 use crate::app::Route;
+use crate::i18n::{Lang, tr};
 use crate::icons::{Ico, Icon};
 use crate::ipc::{self, NoArgs};
+use crate::sound::{self, Sfx};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use pinas_protocol::{ConnectionState, DeviceId, DeviceSummary, ErrorInfo, PairingImportRequest};
@@ -22,6 +24,7 @@ struct ImportPairArgs {
 #[component]
 pub fn Devices(route: RwSignal<Route>) -> impl IntoView {
     let devices: Loaded<Vec<DeviceSummary>> = RwSignal::new(None);
+    let lang = expect_context::<RwSignal<Lang>>();
     let action_err: RwSignal<Option<ErrorInfo>> = RwSignal::new(None);
     let busy: RwSignal<Option<DeviceId>> = RwSignal::new(None);
     let show_pair = RwSignal::new(false);
@@ -39,28 +42,31 @@ pub fn Devices(route: RwSignal<Route>) -> impl IntoView {
 
     view! {
         <div class="page-head">
-            {page_head("Devices")}
+            <h1>{move || tr(lang.get(), "nav.devices")}</h1>
             <div class="row">
-                <button class="btn ghost" on:click=move |_| show_pair.update(|v| *v = !*v)>"Pair"</button>
+                <button class="btn ghost" on:click=move |_| show_pair.update(|v| *v = !*v)>{move || tr(lang.get(), "action.pair")}</button>
                 <button class="icon-btn" title="Refresh" aria-label="Refresh" on:click=move |_| reload()>
                     <Ico icon=Icon::Refresh size=15 />
                 </button>
                 <button class="btn" on:click=move |_| route.set(Route::AddDevice)>
                     <Ico icon=Icon::Plus size=15 />
-                    <span>"Add Pi"</span>
+                    <span>{move || tr(lang.get(), "action.add_pi")}</span>
                 </button>
             </div>
         </div>
         {move || show_pair.get().then(|| view! {
             <div class="card stack" style="margin-bottom:14px">
                 <div class="row between">
-                    <h3>"Import paired device"</h3>
-                    <button class="btn ghost key-btn" on:click=move |_| show_pair.set(false)>"Close"</button>
+                    <h3>{move || tr(lang.get(), "devices.import_title")}</h3>
+                    <button class="btn ghost key-btn" on:click=move |_| show_pair.set(false)>{move || tr(lang.get(), "action.close")}</button>
                 </div>
                 <div class="form-grid">
                     <label>"Pairing code"
                         <input
                             placeholder="pinas-pair://v1/..."
+                            autocapitalize="none"
+                            autocomplete="off"
+                            spellcheck="false"
                             prop:value=move || pair_token.get()
                             on:input=move |ev| pair_token.set(event_target_value(&ev))
                         />
@@ -86,17 +92,21 @@ pub fn Devices(route: RwSignal<Route>) -> impl IntoView {
                             spawn_local(async move {
                                 match ipc::invoke::<_, DeviceSummary>("import_pairing", &ImportPairArgs { request: req }).await {
                                     Ok(dev) => {
+                                        sound::play(Sfx::Success);
                                         pair_token.set(String::new());
                                         pair_pin.set(String::new());
                                         show_pair.set(false);
                                         route.set(Route::Device(dev.id));
                                     }
-                                    Err(e) => action_err.set(Some(e)),
+                                    Err(e) => {
+                                        sound::play(Sfx::Error);
+                                        action_err.set(Some(e));
+                                    }
                                 }
                                 pair_busy.set(false);
                             });
                         }
-                    >{move || if pair_busy.get() { "Importing…" } else { "Import" }}</button>
+                    >{move || if pair_busy.get() { "…" } else { tr(lang.get(), "action.import") }}</button>
                 </div>
             </div>
         })}
@@ -108,13 +118,13 @@ pub fn Devices(route: RwSignal<Route>) -> impl IntoView {
                         <div class="empty-ico">
                             <Ico icon=Icon::Devices size=26 />
                         </div>
-                        <h3>"No devices"</h3>
+                        <h3>{move || tr(lang.get(), "devices.empty")}</h3>
                         <div class="row">
                             <button class="btn" on:click=move |_| route.set(Route::AddDevice)>
                                 <Ico icon=Icon::Plus size=15 />
-                                <span>"Add Pi"</span>
+                                <span>{move || tr(lang.get(), "action.add_pi")}</span>
                             </button>
-                            <button class="btn ghost" on:click=move |_| show_pair.set(true)>"Pair"</button>
+                            <button class="btn ghost" on:click=move |_| show_pair.set(true)>{move || tr(lang.get(), "action.pair")}</button>
                         </div>
                     </div>
                 }.into_any()
@@ -143,7 +153,7 @@ pub fn Devices(route: RwSignal<Route>) -> impl IntoView {
                                     </div>
                                     <div class="row between">
                                         <div class="row">
-                                            <button class="btn" on:click=move |_| route.set(Route::Device(id))>"Open"</button>
+                                            <button class="btn" on:click=move |_| route.set(Route::Device(id))>{move || tr(lang.get(), "action.open")}</button>
                                             {if connected {
                                                 view! {
                                                     <button
@@ -160,7 +170,7 @@ pub fn Devices(route: RwSignal<Route>) -> impl IntoView {
                                                                 devices.set(Some(ipc::invoke("list_devices", &NoArgs {}).await));
                                                             });
                                                         }
-                                                    >"Disconnect"</button>
+                                                    >{move || tr(lang.get(), "action.disconnect")}</button>
                                                 }.into_any()
                                             } else {
                                                 view! {
@@ -171,14 +181,18 @@ pub fn Devices(route: RwSignal<Route>) -> impl IntoView {
                                                             action_err.set(None);
                                                             busy.set(Some(id));
                                                             spawn_local(async move {
-                                                                if let Err(e) = ipc::invoke::<_, DeviceSummary>("connect_device", &DeviceIdArgs { device_id: id }).await {
-                                                                    action_err.set(Some(e));
+                                                                match ipc::invoke::<_, DeviceSummary>("connect_device", &DeviceIdArgs { device_id: id }).await {
+                                                                    Ok(_) => sound::play(Sfx::Success),
+                                                                    Err(e) => {
+                                                                        sound::play(Sfx::Error);
+                                                                        action_err.set(Some(e));
+                                                                    }
                                                                 }
                                                                 busy.set(None);
                                                                 devices.set(Some(ipc::invoke("list_devices", &NoArgs {}).await));
                                                             });
                                                         }
-                                                    >{move || if busy.get() == Some(id) { "Connecting…" } else { "Connect" }}</button>
+                                                    >{move || if busy.get() == Some(id) { "…" } else { tr(lang.get(), "action.connect") }}</button>
                                                 }.into_any()
                                             }}
                                         </div>

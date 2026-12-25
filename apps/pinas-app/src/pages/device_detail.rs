@@ -6,6 +6,7 @@ use super::{error_banner, render, status_pill};
 use crate::app::Route;
 use crate::icons::{Ico, Icon};
 use crate::ipc;
+use crate::sound::{self, Sfx};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use pinas_protocol::{
@@ -154,8 +155,14 @@ pub fn DeviceDetail(device_id: DeviceId, route: RwSignal<Route>) -> impl IntoVie
                             )
                             .await
                             {
-                                Ok(exp) => pair_data.set(Some(exp)),
-                                Err(e) => action_err.set(Some(e)),
+                                Ok(exp) => {
+                                    sound::play(Sfx::Notify);
+                                    pair_data.set(Some(exp));
+                                }
+                                Err(e) => {
+                                    sound::play(Sfx::Error);
+                                    action_err.set(Some(e));
+                                }
                             }
                             pairing_busy.set(false);
                         });
@@ -199,7 +206,7 @@ pub fn DeviceDetail(device_id: DeviceId, route: RwSignal<Route>) -> impl IntoVie
             </div>
         </div>
 
-        <div class="tabs">
+        <div class="tabs" role="tablist" aria-label="Device sections">
             {[
                 (Tab::Dashboard, "Dashboard"),
                 (Tab::Network, "Network"),
@@ -216,10 +223,18 @@ pub fn DeviceDetail(device_id: DeviceId, route: RwSignal<Route>) -> impl IntoVie
             ]
                 .into_iter()
                 .map(|(t, label)| view! {
-                    <button class:active=move || tab.get() == t on:click=move |_| {
-                        tab.set(t);
-                        if t == Tab::Activity { load_audits(); }
-                    }>{label}</button>
+                    <button
+                        role="tab"
+                        aria-selected=move || if tab.get() == t { "true" } else { "false" }
+                        class:active=move || tab.get() == t
+                        on:click=move |_| {
+                            if tab.get_untracked() != t {
+                                sound::play(Sfx::Tap);
+                            }
+                            tab.set(t);
+                            if t == Tab::Activity { load_audits(); }
+                        }
+                    >{label}</button>
                 })
                 .collect_view()}
         </div>

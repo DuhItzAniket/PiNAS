@@ -1,7 +1,9 @@
-use super::{endpoint_kind_label, error_banner, page_head};
+use super::{endpoint_kind_label, error_banner};
 use crate::app::Route;
+use crate::i18n::{Lang, tr};
 use crate::icons::{Ico, Icon};
 use crate::ipc;
+use crate::sound::{self, Sfx};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use pinas_protocol::{
@@ -32,6 +34,7 @@ struct OnboardArgs {
 #[component]
 pub fn AddWizard(route: RwSignal<Route>) -> impl IntoView {
     let step = RwSignal::new(1u8);
+    let lang = expect_context::<RwSignal<Lang>>();
     let selected_board: RwSignal<Option<String>> = RwSignal::new(Some("pi-zero-2-w".into()));
     let flashed: RwSignal<Option<bool>> = RwSignal::new(Some(true));
 
@@ -67,8 +70,16 @@ pub fn AddWizard(route: RwSignal<Route>) -> impl IntoView {
             )
             .await;
             match res {
-                Ok(list) => candidates.set(list),
-                Err(e) => err.set(Some(e)),
+                Ok(list) => {
+                    if !list.is_empty() {
+                        sound::play(Sfx::Notify);
+                    }
+                    candidates.set(list);
+                }
+                Err(e) => {
+                    sound::play(Sfx::Error);
+                    err.set(Some(e));
+                }
             }
             scanning.set(false);
         });
@@ -76,10 +87,10 @@ pub fn AddWizard(route: RwSignal<Route>) -> impl IntoView {
 
     view! {
         <div class="page-head">
-            {page_head("Add Pi")}
+            <h1>{move || tr(lang.get(), "action.add_pi")}</h1>
             <button class="btn ghost" on:click=move |_| route.set(Route::Devices)>
                 <Ico icon=Icon::ArrowLeft size=14 />
-                <span>"Back"</span>
+                <span>{move || tr(lang.get(), "action.back")}</span>
             </button>
         </div>
 
@@ -137,7 +148,7 @@ pub fn AddWizard(route: RwSignal<Route>) -> impl IntoView {
                         <div class="row between">
                             <span></span>
                             <button class="btn" on:click=move |_| step.set(2)>
-                                <span>"Next"</span>
+                                <span>{move || tr(lang.get(), "action.next")}</span>
                                 <Ico icon=Icon::ArrowRight size=14 />
                             </button>
                         </div>
@@ -202,7 +213,7 @@ pub fn AddWizard(route: RwSignal<Route>) -> impl IntoView {
                         />
                         <button class="btn ghost" disabled=move || scanning.get() on:click=move |_| run_scan()>
                             <Ico icon=Icon::Refresh size=14 />
-                            <span>{move || if scanning.get() { "Scanning…" } else { "Scan" }}</span>
+                            <span>{move || if scanning.get() { "…" } else { tr(lang.get(), "action.scan") }}</span>
                         </button>
                     </div>
 
@@ -416,8 +427,14 @@ pub fn AddWizard(route: RwSignal<Route>) -> impl IntoView {
                                             };
                                             spawn_local(async move {
                                                 match ipc::invoke::<_, DeviceSummary>("onboard_device", &OnboardArgs { request: req }).await {
-                                                    Ok(dev) => route.set(Route::Device(dev.id)),
-                                                    Err(e) => err.set(Some(e)),
+                                                    Ok(dev) => {
+                                                        sound::play(Sfx::Success);
+                                                        route.set(Route::Device(dev.id));
+                                                    }
+                                                    Err(e) => {
+                                                        sound::play(Sfx::Error);
+                                                        err.set(Some(e));
+                                                    }
                                                 }
                                                 onboarding.set(false);
                                             });

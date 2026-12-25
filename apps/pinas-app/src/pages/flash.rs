@@ -1,5 +1,6 @@
-use super::{Loaded, error_banner, fetch, page_head};
+use super::{Loaded, error_banner, fetch};
 use crate::app::Route;
+use crate::i18n::{Lang, tr};
 use crate::icons::{Ico, Icon};
 use crate::ipc::{self, NoArgs};
 use leptos::prelude::*;
@@ -38,6 +39,7 @@ struct WriteDiskArgs {
 #[component]
 pub fn Flash(route: RwSignal<Route>) -> impl IntoView {
     let support: Loaded<FlashSupportInfo> = fetch("flash_support", NoArgs {});
+    let lang = expect_context::<RwSignal<Lang>>();
     let board = RwSignal::new("pi-zero-2-w".to_string());
     let catalog: Loaded<(Vec<OsImageEntry>, bool)> = RwSignal::new(None);
     let selected_url = RwSignal::new(String::new());
@@ -108,9 +110,9 @@ pub fn Flash(route: RwSignal<Route>) -> impl IntoView {
 
     view! {
         <div class="page-head">
-            {page_head("Flash")}
+            <h1>{move || tr(lang.get(), "nav.flash")}</h1>
             <button class="btn ghost" on:click=move |_| route.set(Route::AddDevice)>
-                <span>"Onboard"</span>
+                <span>{move || tr(lang.get(), "action.onboard")}</span>
                 <Ico icon=Icon::ArrowRight size=14 />
             </button>
         </div>
@@ -121,11 +123,11 @@ pub fn Flash(route: RwSignal<Route>) -> impl IntoView {
                     <div class="empty-ico">
                         <Ico icon=Icon::Flash size=24 />
                     </div>
-                    <h3>"Desktop only"</h3>
-                    <span class="muted">"Flashing requires Windows, macOS, or Linux."</span>
+                    <h3>{move || tr(lang.get(), "flash.desktop_only")}</h3>
+                    <span class="muted">"Windows / macOS / Linux"</span>
                     <button class="btn" on:click=move |_| route.set(Route::AddDevice)>
                         <Ico icon=Icon::Plus size=15 />
-                        <span>"Add Pi"</span>
+                        <span>{move || tr(lang.get(), "action.add_pi")}</span>
                     </button>
                 </div>
             }.into_any(),
